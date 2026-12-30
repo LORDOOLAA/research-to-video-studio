@@ -1,0 +1,79 @@
+# Roadmap and durable progress
+
+The directive's six phases, with what is done, what is open, and what is blocked on
+a person. This file is the memory of the work: if a run ends mid-phase, this is
+where the next one starts.
+
+Legend for **Blocked**: *owner* = needs the repository owner's decision or
+authorisation; *access* = needs an account, credential or installed software that
+is not available here; *none* = nothing blocks it.
+
+## Phase A — Audit
+
+- [x] Repository inspected; tree clean at `82f7cb7`; 122 files
+- [x] Baseline suite run: 52 tests, **1 failure found** (a literal colour assertion
+      that rotted when the palette changed) — fixed by comparing against the channel file
+- [x] Three stale premises in the directive verified and corrected (`docs/AUDIT.md` §2)
+- [x] Capability classification, including the prompt-generator finding (`docs/AUDIT.md` §3–4)
+- [x] Agent-facing skills written (the README documented a directory that was empty)
+- **Status: complete.** Findings reported to the owner.
+
+## Phase B — Correctness and stability
+
+- [x] Structural sync fixed at the cause; tolerance is one frame, not a fudge
+- [x] Silent-narration muxing bug (loudnorm on silence produced no file)
+- [x] Frame-quantised padding drift
+- [ ] Black-frame and duplicate-frame detection in QA
+- [ ] Transition-defect check (cut points landing mid-motion)
+- [ ] Narration-gap and clipping check (peak and silence measurement per segment)
+- [ ] Media integrity check (container readable end to end, audio stream present, duration match)
+- [ ] Chapter/timestamp validation against the final file rather than the timeline
+- [ ] Regression tests for each of the above
+- **Blocked: none.**
+
+## Phase C — Real execution
+
+- [x] Six-scene demo rendered, assembled (86.8 s, 720p24) and reviewed; two defects
+      found by looking and fixed (reveal pacing, edges through node labels)
+- [ ] Re-render at the channel's native 1080p30 and review that cut
+- [ ] Validate the five external engines for real (needs each engine installed)
+- [ ] Narrated demo with a real voice (needs a TTS provider)
+- **Blocked: access** for the engines and the voice; **none** for the 1080p re-render.
+
+## Phase D — Scientific and educational capabilities
+
+- [ ] Live-network discovery run, with rate-limit behaviour recorded
+- [ ] Semantic Scholar source
+- [ ] PDF fixture in the suite; table-aware extraction
+- [ ] Claims ledger: supporting evidence, verification status, script and storyboard linkage
+- [ ] Independent scientific review pass (mathematical/statistical/methodological)
+- [ ] Reproduction harness that preserves code, environment, seed and result
+- [ ] Storytelling checks beyond structure (intuition before formalism, jargon density)
+- [ ] Artifact dependency graph and targeted invalidation
+- **Blocked: none** for most; a reproduction of a real paper needs a paper chosen by the owner.
+
+## Phase E — Publishing and security
+
+- [ ] YouTube Data API client: OAuth device/installed-app flow, resumable upload,
+      private-or-unlisted default, playlist assignment, retry and recovery
+- [ ] Everything above short of authorisation, exercised against a local fake
+- [ ] Licence audit re-verified, including fonts and any asset a user brings
+- **Blocked: owner** for any real upload (explicit approval required, first upload
+  private or unlisted); **access** for OAuth credentials. No Google Cloud project
+  will be created and no paid API enabled.
+
+## Phase F — Open-source readiness
+
+- [x] README, architecture, installation, quickstart, testing, engines, ADRs,
+      security, contributing, code of conduct, changelog, templates, CI
+- [x] Honest capability table (`docs/AUDIT.md` §3)
+- [ ] API documentation (`docs/api.md`)
+- [ ] Troubleshooting guide
+- [ ] Quickstart re-run from a clean clone after every phase that changes behaviour
+- **Blocked: none.**
+
+## Known limitations that no phase removes
+
+- Narration is silent by default; the acoustic sync check skips until a voice provider is configured.
+- The five external engines are unverified here because none is installed.
+- Three stages generate prompts rather than doing the work; that is by design and is stated in the README.

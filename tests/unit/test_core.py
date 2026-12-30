@@ -52,7 +52,10 @@ class ConfigTests(unittest.TestCase):
     def test_defaults_and_channel_override(self):
         base = Config.load(channel="example", root=REPO)
         self.assertEqual(base.get("video.width"), 1920)
-        self.assertEqual(base.identity["ground"], "#0E1116")
+        # Compare against the channel file rather than a literal: a literal here
+        # silently rots the moment the example channel is restyled, and it did.
+        channel = json.loads((REPO / "channels" / "example" / "channel.json").read_text())
+        self.assertEqual(base.identity["ground"], channel["identity"]["ground"])
 
     def test_env_override_is_typed(self):
         cfg = Config.load(channel="example", root=REPO, env={"R2V_VIDEO_WIDTH": "1280"})
