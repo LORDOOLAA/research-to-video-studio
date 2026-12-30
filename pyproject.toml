@@ -29,9 +29,6 @@ dev = ["pytest>=8"]
 [project.scripts]
 r2v = "r2v.cli:main"
 
-[project.urls]
-Homepage = "https://github.com/adelabbas/research-to-video-studio"
-
 [tool.setuptools.packages.find]
 where = ["src"]
 

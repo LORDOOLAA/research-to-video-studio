@@ -13,7 +13,8 @@ import urllib.parse
 import urllib.request
 from typing import Callable
 
-USER_AGENT = "research-to-video-studio/0.1 (+https://github.com/adelabbas/research-to-video-studio)"
+# Identify the tool, not a person: OpenAlex and Crossref only need to know what is calling.
+USER_AGENT = "research-to-video-studio/0.1"
 
 Fetcher = Callable[[str], bytes]
 
