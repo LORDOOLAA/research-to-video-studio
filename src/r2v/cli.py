@@ -467,6 +467,9 @@ def cmd_qa(args) -> int:
         "loudness": assemble_record.get("loudness", {}),
         "silent_narration": assemble_record.get("silent_narration", False),
         "episode": project.meta.get("title", ""),
+        "planned_duration": sum(entry["duration_s"] for entry in timeline["clips"]),
+        "master_duration": timeline["total_s"],
+        "publish": store.read("publish") if store.exists("publish") else None,
     })
     store.write("qa-report", report, producer="stage:qa")
     project.mark("qa", "done" if report["verdict"] != "fail" else "failed",

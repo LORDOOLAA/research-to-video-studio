@@ -23,13 +23,13 @@ is not available here; *none* = nothing blocks it.
 - [x] Structural sync fixed at the cause; tolerance is one frame, not a fudge
 - [x] Silent-narration muxing bug (loudnorm on silence produced no file)
 - [x] Frame-quantised padding drift
-- [ ] Black-frame and duplicate-frame detection in QA
-- [ ] Transition-defect check (cut points landing mid-motion)
-- [ ] Narration-gap and clipping check (peak and silence measurement per segment)
-- [ ] Media integrity check (container readable end to end, audio stream present, duration match)
-- [ ] Chapter/timestamp validation against the final file rather than the timeline
-- [ ] Regression tests for each of the above
-- **Blocked: none.**
+- [x] Black-frame and duplicate-frame detection (`media.black_frames`, `media.duplicates`)
+- [x] Transition check: both sides of every cut must be a visible frame (`media.transitions`)
+- [x] Narration clipping and silent-segment check (`audio.levels`)
+- [x] Media integrity: full decode, audio stream present, duration against the plan (`media.integrity`)
+- [x] Chapter validation against the final file (`publish.chapters`)
+- [x] 15 regression tests, including deliberately failing fixtures (black clip, frozen clip, cut from black, clipped audio, silent segment, chapters past the end)
+- **Status: complete.** The QA suite is now 18 checks; the demo passes 12, skips 3 for silent narration, skips 1 for no kit, and the kit was built so chapters are checked.
 
 ## Phase C — Real execution
 

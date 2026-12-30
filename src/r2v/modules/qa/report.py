@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from ...core.util import now_iso
 from . import checks as check_module
+from . import media_checks
 from .sync import acoustic_offsets, structural_offsets
 
 
@@ -46,6 +47,12 @@ def run_checks(context: dict) -> dict:
         check_module.audio_track(master, context.get("loudness", {}), silent,
                                  float(config.get("audio.target_lufs", -16))),
         check_module.subtitles(context.get("subtitles"), timeline),
+        media_checks.black_frames(timeline, config.identity["ground"]),
+        media_checks.duplicate_frames(timeline),
+        media_checks.integrity(master, float(context.get("planned_duration", 0.0))),
+        media_checks.transitions(timeline, config.identity["ground"]),
+        media_checks.audio_levels(narration, silent),
+        media_checks.chapters(context.get("publish"), float(context.get("master_duration", 0.0))),
     ] + check_module.sync(structural, acoustic, max_offset, fps)
 
     failures = [f"{item['id']}: {item['detail']}" for item in results if item["status"] == "fail"]
