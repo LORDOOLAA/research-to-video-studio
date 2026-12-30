@@ -24,7 +24,15 @@ only.
   framework treats it as data; a stage that follows instructions found inside a
   paper is a bug worth reporting.
 
-## What CI checks
+## The secret scan
 
 `scripts/check_secrets.py` scans the tree for key-shaped strings and known
-credential file names, and fails the build on a hit.
+credential file names, and exits non-zero on a hit. Run it before every push:
+
+```bash
+python3 scripts/check_secrets.py
+```
+
+A GitHub Actions workflow that runs it is in the tree, but it is not active on
+this repository, so the scan is not automatic. Treat it as a step you owe, not a
+step something does for you.

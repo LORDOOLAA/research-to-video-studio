@@ -32,13 +32,15 @@ r2v --project my-episode discover "graph neural networks" --limit 10
 r2v --project my-episode stage list   # what each stage needs and produces
 ```
 
-A complete, watchable demo lives in [`examples/birthday-problem`](examples/birthday-problem):
+A complete demo lives in [`examples/birthday-problem`](examples/birthday-problem):
 six scenes, real typography, a chart, a derivation, and a claims ledger whose
-numbers are computed by a script rather than typed by hand.
+numbers are computed by a script rather than typed by hand. Its first scene has
+been rendered and inspected frame by frame; the full six-scene cut has **not** been
+rendered or watched yet, and [`docs/STATUS.md`](docs/STATUS.md) says so.
 
 ```bash
 cd examples/birthday-problem && python3 build_demo.py
-./run.sh /tmp/birthday            # init → scenes → narrate → render → assemble → qa
+./run.sh ../birthday-run          # init → scenes → narrate → render → assemble → qa
 ```
 
 ## Why it is different
