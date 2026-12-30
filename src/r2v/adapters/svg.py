@@ -131,6 +131,7 @@ def _encode_alpha_video(frames_dir: Path, fps: int, clip: Path) -> None:
     only: the compositor flattens them onto the channel ground and the final
     master is ordinary yuv420p H.264.
     """
+    clip.parent.mkdir(parents=True, exist_ok=True)
     encoders = run(["ffmpeg", "-hide_banner", "-encoders"]).stdout
     pattern = str(frames_dir / "frame_%05d.png")
     if "prores_ks" in encoders:

@@ -33,6 +33,24 @@ is not available here; *none* = nothing blocks it.
 
 ## Phase C — Real execution
 
+**Engine validation (SeeCode and Anima installed and run for real, 2026-12-30):**
+
+- [x] SeeCode: rendered a three-node flowchart through the adapter — 96 frames,
+      4.0 s, alpha, 912x181 (its own aspect; the compositor fits it). Two adapter
+      bugs surfaced and were fixed: `media.run` had no `cwd` argument, which all
+      three page-engine adapters were passing, and the alpha encoder did not create
+      its output directory.
+- [x] Anima: rendered its `neuron` example through the adapter — 96 frames, 4.0 s.
+- [ ] **SeeCode watermark survives `--clean`.** Its wordmark is not matched by the
+      selectors the capture driver removes. Needs either a `--select` on the figure
+      or a documented config toggle.
+- [ ] **Anima's card is opaque white.** The capture forces the documented CSS
+      variables, but this page fills its card from a value the forcing does not
+      reach, so the clip has an alpha channel and a white card in it. The
+      compositor's background check would fail it, which is the contract working,
+      but the adapter should force the card colour properly.
+
+
 - [x] Six-scene demo rendered, assembled (86.8 s, 720p24) and reviewed; two defects
       found by looking and fixed (reveal pacing, edges through node labels)
 - [ ] Re-render at the channel's native 1080p30 and review that cut

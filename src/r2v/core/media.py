@@ -33,9 +33,17 @@ def require_ffmpeg() -> None:
         )
 
 
-def run(cmd: Sequence[str], timeout: int = 900, check: bool = True) -> subprocess.CompletedProcess:
+def run(cmd: Sequence[str], timeout: int = 900, check: bool = True,
+        cwd: str | Path | None = None) -> subprocess.CompletedProcess:
+    """Run a command and raise MediaError with its output if it fails.
+
+    ``cwd`` is here because engines are addressed by their own checkout: three
+    adapters were written passing it before the signature supported it, which only
+    surfaced the first time one of them was actually run.
+    """
     try:
-        proc = subprocess.run(list(map(str, cmd)), capture_output=True, text=True, timeout=timeout)
+        proc = subprocess.run(list(map(str, cmd)), capture_output=True, text=True,
+                              timeout=timeout, cwd=str(cwd) if cwd else None)
     except FileNotFoundError as exc:
         raise MediaError(f"{cmd[0]}: not found on PATH") from exc
     except subprocess.TimeoutExpired as exc:
