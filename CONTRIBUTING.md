@@ -17,8 +17,8 @@ its licence, and what you actually ran.
   that has never failed is not a check: add the failing case too.
 - Do not label anything production-ready that has not been run. Say what you ran.
 - No secrets, keys, tokens, personal data or absolute paths from your machine.
-  Run `python3 scripts/check_secrets.py` before you push. The workflow file for it
-  ships in the tree but does not run here yet, so the check is yours to run.
+  CI runs `python3 scripts/check_secrets.py` on every push and pull request; run it
+  locally first so you find out before CI does.
 
 ## Commits
 

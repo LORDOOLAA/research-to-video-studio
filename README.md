@@ -1,5 +1,8 @@
 # research-to-video-studio
 
+[![tests](https://github.com/LORDOOLAA/research-to-video-studio/actions/workflows/tests.yml/badge.svg)](https://github.com/LORDOOLAA/research-to-video-studio/actions/workflows/tests.yml)
+[![secret scan](https://github.com/LORDOOLAA/research-to-video-studio/actions/workflows/secret-scan.yml/badge.svg)](https://github.com/LORDOOLAA/research-to-video-studio/actions/workflows/secret-scan.yml)
+
 A modular pipeline that turns a research paper into an educational video, with
 every artifact on disk, every number traceable to a source, and every visual
 engine behind one adapter contract.

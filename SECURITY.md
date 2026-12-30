@@ -33,6 +33,6 @@ credential file names, and exits non-zero on a hit. Run it before every push:
 python3 scripts/check_secrets.py
 ```
 
-A GitHub Actions workflow that runs it is in the tree, but it is not active on
-this repository, so the scan is not automatic. Treat it as a step you owe, not a
-step something does for you.
+A GitHub Actions workflow runs it on every push and every pull request, so the
+scan is automatic. Run it locally anyway before you push: a failed CI run is a
+slower way to learn what the script would have told you in a second.
