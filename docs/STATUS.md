@@ -11,7 +11,7 @@ Last updated 2026-12-30, at version 0.1.0.
 | Mock engine, compositing, narration, assembly, acoustic sync | `tests/integration/test_pipeline_media.py`, 7 tests |
 | SVG engine: seekable page, capture with alpha, ProRes 4444 | same file; also rendered the demo's first scene by hand |
 | End-to-end through the CLI | `tests/e2e/test_end_to_end.py` |
-| Pixel and sample checks (black frames, frozen clips, cuts, clipping, integrity, chapters) | `tests/unit/test_media_checks.py`, 15 tests |
+| Pixel and sample checks (black frames, frozen clips, cuts, clipping, integrity, chapters, motion quality) | `tests/unit/test_media_checks.py`, 21 tests |
 | The full demo episode | six scenes rendered, assembled to an 86.8 s master, reviewed at four-second intervals and per-scene key frames, `verdict: pass_with_skips` (both skips are audio: the demo's narration is silent by design) |
 
 ## Written but not verified here

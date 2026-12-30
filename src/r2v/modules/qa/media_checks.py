@@ -225,3 +225,161 @@ def chapters(publish: dict | None, master_duration: float) -> dict:
     return _check("publish.chapters", "fail" if problems else "pass",
                   "; ".join(problems) or f"{len(entries)} chapters inside {master_duration:.1f}s",
                   metric=len(entries), limit=0, unit="chapters")
+
+
+# -- motion quality --------------------------------------------------------
+#
+# Every other check asks whether a frame is correct. None asks whether the movement
+# between frames is any good, and movement is the first thing a viewer notices: a
+# scene can pass every pixel check and still stutter, step, or snap.
+#
+# The signal is the frame-to-frame difference over time. A smooth animation has a
+# continuous velocity profile. A stepped or stalled render has flat runs broken by
+# jumps. A snap has one enormous discontinuity. A deliberate hold is a flat run at
+# the end of a movement, and it is not jank: the reveal logic holds after the last
+# element lands, and this check must not punish it for doing what it was told.
+
+STALL_DIFF = 0.0006      # a frame-to-frame change below this is "nothing moved"
+SPIKE_FACTOR = 6.0       # a jump this many times the typical movement is a spike
+SPIKE_FLOOR = 0.01       # and it has to be visible, not noise
+MIN_STALL_RUN = 4        # frames of nothing before a jump, at 24-30 fps
+VELOCITY_TOLERANCE = 3.0 # consecutive steps may differ by this factor before it reads as a step
+
+
+def _frame_diffs(clip: str, width: int = 96) -> list[float]:
+    """Fraction of pixels that changed between consecutive frames, in order."""
+    import subprocess
+
+    proc = subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", clip, "-vf", f"scale={width}:-2",
+         "-f", "rawvideo", "-pix_fmt", "gray", "-"], capture_output=True)
+    raw = proc.stdout
+    if not raw:
+        return []
+    info = probe_video(clip)
+    height = max(1, int(width * info["height"] / max(1, info["width"])))
+    size = width * height
+    frames = len(raw) // size
+    diffs: list[float] = []
+    for index in range(1, frames):
+        previous = raw[(index - 1) * size:index * size]
+        current = raw[index * size:(index + 1) * size]
+        changed = sum(1 for a, b in zip(previous, current) if abs(a - b) > 4)
+        diffs.append(changed / size)
+    return diffs
+
+
+def _still_runs(diffs: list[float], stall: float) -> list[int]:
+    """Lengths, in frames, of the stretches where nothing moved."""
+    runs, current = [], 0
+    for value in diffs:
+        if value <= stall:
+            current += 1
+            continue
+        if current:
+            runs.append(current)
+        current = 0
+    if current:
+        runs.append(current)
+    return runs
+
+
+def analyse_motion(diffs: list[float], fps: float = 24.0) -> dict:
+    """Classify a difference profile. Pure arithmetic, so it can be tested."""
+    if len(diffs) < 8:
+        return {"status": "skip", "reason": "too few frames to judge motion"}
+    # Codec noise means "nothing moved" is never exactly zero: a static frame still
+    # differs by a handful of pixels. Estimate that floor from the clip itself
+    # rather than trusting an absolute threshold, or a stepped render reads as
+    # smooth because its still frames are noisy rather than empty.
+    ordered = sorted(diffs)
+    noise_floor = ordered[max(0, len(ordered) // 10)]
+    stall = max(STALL_DIFF, noise_floor * 1.5)
+    moving = [value for value in diffs if value > stall]
+    still_runs = _still_runs(diffs, stall)
+    longest_still_s = round(max(still_runs, default=0) / max(fps, 1e-6), 2)
+    if not moving:
+        return {"status": "hold", "reason": "the clip never moves", "events": [],
+                "smoothness": 1.0, "spike_rate": 0.0, "still_fraction": 1.0,
+                "still_runs": len(still_runs), "longest_still_s": longest_still_s}
+    scale = sorted(moving)[len(moving) // 2]
+    spikes = [index for index, value in enumerate(diffs)
+              if value > max(SPIKE_FACTOR * scale, SPIKE_FLOOR)]
+    events = []
+    # Flat run followed immediately by a jump: a stalled or stepped render.
+    run = 0
+    for index, value in enumerate(diffs):
+        if value <= stall:
+            run += 1
+            continue
+        # Judged against the stall, not against the median movement: in a fully
+        # stepped render every step is the same size, so a median-relative test
+        # sees nothing unusual and the check cannot fail.
+        if run >= MIN_STALL_RUN and value >= SPIKE_FLOOR:
+            events.append({"kind": "flat_then_jump", "frame": index, "stall_frames": run,
+                           "jump": round(value, 4)})
+        run = 0
+    # Velocity continuity: consecutive non-zero steps should not differ wildly.
+    steps = [value for value in diffs if value > stall]
+    discontinuities = 0
+    for previous, current in zip(steps, steps[1:]):
+        ratio = max(previous, current) / max(1e-9, min(previous, current))
+        if ratio > VELOCITY_TOLERANCE and max(previous, current) > SPIKE_FLOOR:
+            discontinuities += 1
+    smoothness = 1.0 - discontinuities / max(1, len(steps) - 1)
+    spike_rate = len(spikes) / len(diffs)
+    return {"status": "analysed", "scale": round(scale, 5), "stall_threshold": round(stall, 5),
+            "spikes": len(spikes),
+            "spike_rate": round(spike_rate, 4), "events": events,
+            "smoothness": round(smoothness, 3), "frames": len(diffs),
+            "still_fraction": round(sum(still_runs) / len(diffs), 3),
+            "still_runs": len(still_runs), "longest_still_s": longest_still_s}
+
+
+def motion_quality(timeline: list[dict], max_spike_rate: float = 0.02,
+                   min_smoothness: float = 0.90) -> dict:
+    """Fail on stepped or stuttering motion; a deliberate hold is not jank."""
+    problems = []
+    reports = []
+    resumed: list[str] = []
+    for entry in timeline:
+        diffs = _frame_diffs(entry["clip"])
+        analysis = analyse_motion(diffs, float(probe_video(entry["clip"])["fps"]))
+        reports.append({"scene_id": entry["scene_id"], **analysis})
+        if analysis["status"] != "analysed":
+            continue
+        # One stall-then-jump is a deliberate hold ending: a title that sits still
+        # and then moves on. The same pattern repeating through the clip is a
+        # stepped render, which is what this check is for.
+        if len(analysis["events"]) >= 2:
+            worst = max(analysis["events"], key=lambda event: event["jump"])
+            problems.append(f"{entry['scene_id']}: {len(analysis['events'])} flat-then-jump "
+                            f"events, worst {worst['stall_frames']} still frames then a jump "
+                            f"of {worst['jump']}")
+        elif analysis["events"]:
+            resumed.append(f"{entry['scene_id']} (after {analysis['events'][0]['stall_frames']} still frames)")
+        if analysis["spike_rate"] > max_spike_rate:
+            problems.append(f"{entry['scene_id']}: {analysis['spike_rate']:.1%} of frames are "
+                            f"spikes (limit {max_spike_rate:.0%})")
+        if analysis["smoothness"] < min_smoothness:
+            problems.append(f"{entry['scene_id']}: velocity continuity "
+                            f"{analysis['smoothness']:.2f} (limit {min_smoothness:.2f})")
+    holds = [report["scene_id"] for report in reports if report["status"] == "hold"]
+    # A long hold is a hold, not jank, but it is worth naming: a scene that sits
+    # still for six seconds is a pacing problem even when every movement is smooth.
+    stillest = sorted((r for r in reports if r.get("longest_still_s")),
+                      key=lambda r: r["longest_still_s"], reverse=True)[:1]
+    notes = []
+    if stillest:
+        worst = stillest[0]
+        notes.append(f"longest hold {worst['scene_id']} {worst['longest_still_s']}s "
+                     f"({worst['still_fraction']:.0%} of its frames are still)")
+    if holds:
+        notes.append(f"deliberate holds: {', '.join(holds)}")
+    if resumed:
+        notes.append(f"moved on after a single hold: {', '.join(resumed)}")
+    detail = "; ".join(problems) or ("; ".join([f"{len(reports)} clips move continuously"] + notes))
+    worst_smoothness = min((r.get("smoothness", 1.0) for r in reports), default=1.0)
+    return {**_check("motion.quality", "fail" if problems else "pass", detail,
+                     metric=round(worst_smoothness, 3), limit=min_smoothness, unit="continuity"),
+            "scenes": reports}

@@ -122,3 +122,68 @@ class RenderedClipTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@requires_ffmpeg
+class MotionQualityTests(unittest.TestCase):
+    """Smooth movement passes, stepped movement fails, a deliberate hold is not jank."""
+
+    def _moving_clip(self, tmp: Path, name: str, x_expr: str, seconds: float = 2.0) -> dict:
+        from r2v.core.media import run
+        path = tmp / f"{name}.mp4"
+        run(["ffmpeg", "-v", "error", "-y",
+             "-f", "lavfi", "-i", f"color=c=0xF4F1EA:s=160x90:r=30:d={seconds}",
+             "-f", "lavfi", "-i", f"color=c=0xC2452D:s=24x40:r=30:d={seconds}",
+             "-filter_complex", f"[0:v][1:v]overlay=x='{x_expr}':y=25:eval=frame:shortest=1",
+             "-c:v", "libx264", "-pix_fmt", "yuv420p", str(path)])
+        return {"scene_id": name, "clip": str(path), "duration_s": seconds}
+
+    def test_a_smoothly_moving_clip_passes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            clip = self._moving_clip(Path(tmp), "smooth", "t*60")
+            result = media_checks.motion_quality([clip])
+            self.assertEqual(result["status"], "pass", result["detail"])
+
+    def test_a_stepped_clip_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            # The bar only moves four times a second: flat runs broken by jumps.
+            clip = self._moving_clip(Path(tmp), "stepped", "floor(t*4)/4*80")
+            result = media_checks.motion_quality([clip])
+            self.assertEqual(result["status"], "fail", result["detail"])
+            self.assertIn("flat-then-jump", result["detail"])
+
+    def test_a_deliberate_hold_is_not_jank(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            # Moves, then stops and stays stopped: the reveal logic holds on purpose.
+            clip = self._moving_clip(Path(tmp), "hold", "min(t,0.4)*120", seconds=2.0)
+            result = media_checks.motion_quality([clip])
+            self.assertEqual(result["status"], "pass", result["detail"])
+
+    def test_a_static_clip_is_reported_as_a_hold(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            from r2v.core.media import run
+            path = Path(tmp) / "static.mp4"
+            run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i",
+                 "color=c=0x808080:s=160x90:r=30:d=1", "-c:v", "libx264",
+                 "-pix_fmt", "yuv420p", str(path)])
+            result = media_checks.motion_quality([{"scene_id": "static", "clip": str(path),
+                                                   "duration_s": 1.0}])
+            self.assertEqual(result["status"], "pass")
+            self.assertIn("deliberate holds: static", result["detail"])
+
+    def test_a_hold_that_resumes_smoothly_passes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            # Moves, holds for a beat, then carries on at the same speed: the
+            # pause is deliberate, the resume is not a jump.
+            clip = self._moving_clip(Path(tmp), "resume",
+                                     "if(lt(t,0.5),t*60,if(lt(t,1.2),30,(t-0.7)*60))",
+                                     seconds=2.0)
+            result = media_checks.motion_quality([clip])
+            self.assertEqual(result["status"], "pass", result["detail"])
+
+    def test_a_hold_is_measured_not_guessed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            clip = self._moving_clip(Path(tmp), "hold2", "min(t,0.4)*120", seconds=2.0)
+            analysis = media_checks.analyse_motion(media_checks._frame_diffs(clip["clip"]), 30.0)
+            self.assertGreaterEqual(analysis["longest_still_s"], 1.4)
+            self.assertGreater(analysis["still_fraction"], 0.5)

@@ -68,6 +68,13 @@
           },
           "unit": {
             "type": "string"
+          },
+          "scenes": {
+            "type": "array",
+            "description": "Per-clip detail for checks that analyse every clip; the verdict is still status.",
+            "items": {
+              "type": "object"
+            }
           }
         }
       }

@@ -53,6 +53,7 @@ def run_checks(context: dict) -> dict:
         media_checks.transitions(timeline, config.identity["ground"]),
         media_checks.audio_levels(narration, silent),
         media_checks.chapters(context.get("publish"), float(context.get("master_duration", 0.0))),
+        media_checks.motion_quality(timeline),
     ] + check_module.sync(structural, acoustic, max_offset, fps)
 
     failures = [f"{item['id']}: {item['detail']}" for item in results if item["status"] == "fail"]
