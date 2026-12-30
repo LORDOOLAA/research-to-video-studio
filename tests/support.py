@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import sys
 import tempfile
@@ -19,7 +20,9 @@ from r2v.pipeline import open_store  # noqa: E402
 
 HAS_FFMPEG = bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))
 HAS_NODE = bool(shutil.which("node"))
-HAS_CHROME = bool(shutil.which("google-chrome") or shutil.which("chromium"))
+HAS_CHROME = bool(shutil.which("google-chrome") or shutil.which("chromium")
+                  or shutil.which("chromium-browser") or shutil.which("chrome")
+                  or os.environ.get("R2V_CHROME"))
 
 
 def config(channel: str = "example", **overrides) -> Config:
