@@ -164,15 +164,55 @@ def _prompt(stage: StageSpec, inputs: dict, config: Config, store: ArtifactStore
 
 
 def submit(project: Project, store: ArtifactStore, stage_name: str, path: str | Path) -> Path:
+    """Validate, then store.
+
+    Two gates, not one. The schema catches shape; ``cross_checks`` catches the
+    things a schema cannot express, such as a claim that points at a reproduction
+    which does not exist, or a script that asserts a claim nobody wrote down. A
+    packet that fails either gate is refused with the reasons, and nothing is
+    stored.
+    """
     stage = STAGE_BY_NAME.get(stage_name)
     if stage is None:
-        raise StageError(f"unknown stage {stage_name!r}")
+        raise StageError(f"unknown stage {stage_name!r}; known: {[s.name for s in STAGES]}")
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     if isinstance(data, dict) and "data" in data and "schema" in data:
         data = data["data"]  # accept an artifact envelope as well as bare data
+
+    problems = store.validate(stage.artifact, data) + cross_checks(stage_name, data, store)
+    if problems:
+        raise StageError(
+            f"{stage_name!r} was refused; nothing was stored:\n  " + "\n  ".join(problems)
+        )
     written = store.write(stage.artifact, data, producer=f"stage:{stage_name}")
     project.mark(stage_name, "done", f"submitted {Path(path).name}")
     return written
+
+
+def cross_checks(stage_name: str, data: dict, store: ArtifactStore) -> list[str]:
+    """Invariants that span artifacts, checked at submission rather than later."""
+    from .modules.research.claims import verify as verify_claims
+    from .modules.story.script import check_script, check_storyboard
+
+    problems: list[str] = []
+    if stage_name == "research":
+        if not data.get("sections"):
+            problems.append("an analysis with no sections has not read the paper")
+        if not data.get("limitations"):
+            problems.append("an analysis with no limitations is not an honest reading")
+    elif stage_name == "verify":
+        analysis = store.read("analysis") if store.exists("analysis") else None
+        problems += verify_claims(data, analysis)
+    elif stage_name == "story":
+        ledger = store.read("claims") if store.exists("claims") else None
+        problems += check_script(data, ledger)
+    elif stage_name == "storyboard":
+        if store.exists("script"):
+            script = store.read("script")
+            ledger = store.read("claims") if store.exists("claims") else None
+            problems += check_storyboard(data, script, ledger,
+                                         target_minutes=0, tolerance_minutes=10_000)
+    return problems
 
 
 def _provider(config: Config):
