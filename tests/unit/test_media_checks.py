@@ -187,3 +187,51 @@ class MotionQualityTests(unittest.TestCase):
             analysis = media_checks.analyse_motion(media_checks._frame_diffs(clip["clip"]), 30.0)
             self.assertGreaterEqual(analysis["longest_still_s"], 1.4)
             self.assertGreater(analysis["still_fraction"], 0.5)
+
+
+@requires_ffmpeg
+class MotionPacingTests(unittest.TestCase):
+    """A hold is fine; a six-second hold, or a quarter of the scene frozen, is not."""
+
+    def _clip(self, tmp: Path, name: str, expr: str, seconds: float, fps: int = 30) -> dict:
+        from r2v.core.media import run
+        path = tmp / f"{name}.mp4"
+        run(["ffmpeg", "-v", "error", "-y",
+             "-f", "lavfi", "-i", f"color=c=0xF4F1EA:s=160x90:r={fps}:d={seconds}",
+             "-f", "lavfi", "-i", f"color=c=0xC2452D:s=24x40:r={fps}:d={seconds}",
+             "-filter_complex", f"[0:v][1:v]overlay=x='{expr}':y=25:eval=frame:shortest=1",
+             "-c:v", "libx264", "-pix_fmt", "yuv420p", str(path)])
+        return {"scene_id": name, "clip": str(path), "duration_s": seconds}
+
+    def test_a_lively_clip_passes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            clip = self._clip(Path(tmp), "lively", "t*50", 2.0)
+            result = media_checks.motion_pacing([clip])
+            self.assertEqual(result["status"], "pass", result["detail"])
+
+    def test_a_long_hold_fails_even_though_it_is_smooth(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            # Smooth for half a second, then frozen for three: no jank, no liveliness.
+            clip = self._clip(Path(tmp), "frozen", "min(t,0.5)*60", 3.5)
+            pacing = media_checks.motion_pacing([clip])
+            self.assertEqual(pacing["status"], "fail", pacing["detail"])
+            self.assertIn("holds one frame for", pacing["detail"])
+            jank = media_checks.motion_quality([clip])
+            self.assertEqual(jank["status"], "pass", jank["detail"])
+
+    def test_a_short_hold_passes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            # Moves, rests for half a second, moves on: a beat between ideas.
+            clip = self._clip(Path(tmp), "beat",
+                              "if(lt(t,0.9),t*60,if(lt(t,1.4),54,(t-0.5)*60))", 3.0)
+            result = media_checks.motion_pacing([clip])
+            self.assertEqual(result["status"], "pass", result["detail"])
+
+    def test_stuttering_short_holds_still_fail_on_the_share(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            # Moves every third frame: no hold is long, but two thirds of the
+            # frames are identical, which is the slides-not-animation failure.
+            clip = self._clip(Path(tmp), "stutter", "floor(t*10)/10*60", 3.0)
+            result = media_checks.motion_pacing([clip])
+            self.assertEqual(result["status"], "fail", result["detail"])
+            self.assertIn("identical frames", result["detail"])

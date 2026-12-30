@@ -329,6 +329,23 @@ def cmd_render(args) -> int:
         if missing:
             raise StageError(f"--only names scenes that do not exist: {sorted(missing)}")
         scenes["scenes"] = [scene for scene in scenes["scenes"] if scene["id"] in wanted]
+    # A scene is authored for the time it is on screen, and the time it is on
+    # screen is the narration's, not the storyboard's estimate: the master pads
+    # video to narration, so a scene planned at 11s and narrated at 15s used to
+    # spend its last four seconds as a frozen frame. Authoring the page for the
+    # narrated length spreads the reveals across the real duration and removes
+    # the freeze instead of hiding it.
+    narration = store.read("narration") if store.exists("narration") else None
+    if narration:
+        measured = {segment["id"]: float(segment["duration_s"])
+                    for segment in narration.get("segments", []) if segment.get("duration_s")}
+        for scene in scenes["scenes"]:
+            spoken = measured.get(scene["id"])
+            planned = float((scene.get("duration") or {}).get("target_s") or 0.0)
+            if spoken and spoken > planned:
+                scene.setdefault("duration", {})["target_s"] = round(spoken, 3)
+                scene["duration"]["authored_for_narration_s"] = round(spoken, 3)
+
     results, failures = [], []
     for scene in scenes["scenes"]:
         engine_id = scene["engine"]["id"]

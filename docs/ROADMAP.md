@@ -38,11 +38,22 @@ is not available here; *none* = nothing blocks it.
       (`motion.quality`, with fixtures that fail: stepped, and one that passes: hold
       then resume)
 - [x] 21 regression tests, including deliberately failing fixtures (black clip, frozen clip, cut from black, clipped audio, silent segment, chapters past the end)
-- [ ] Scene pacing: measured, not failed. Every demo clip freezes for a long
-      stretch — s02 sits still for 6.04 s, 54% of its frames; s01 5.96 s. The
-      movement that happens is smooth (velocity continuity 0.95–1.00, zero
-      flat-then-jump events), so this is pacing, not jank. Turning it into a
-      failure needs a limit the owner picks.
+- [x] Scene pacing gate (`motion.pacing`): a clip fails if it holds one frame for
+      more than 2.5 s, or if more than 25% of its frames are bit-identical to the
+      frame before. Both limits, either one fails. Four fixtures: lively passes,
+      long hold fails while the smoothness check still passes it, short beat
+      passes, stuttering short holds fail on the share.
+- [x] The demo failed that gate on first run — s01 4.46 s hold and 68% identical
+      frames, s02 6.04 s — and the cause was two things: elements landed in the
+      first 78% of a scene and then nothing moved, and a scene planned at 11 s but
+      narrated at 15 s spent its last four seconds as one frozen frame.
+- [x] Fixed by adding motion, not by cutting narration: the stage drifts, a
+      progress hairline crosses the scene, elements keep rising for 2.6 s after
+      they appear, and the page is now authored for the narrated length so the
+      reveals spread across the real time on screen. Measured on the new 1080p30
+      clips: still fraction 0.0–0.5%, longest hold 0.07 s.
+- [ ] s02 trips the smoothness check on the new animation (2 flat-then-jump
+      events, continuity 0.854): to find and fix before the re-render is called done.
 - **Status: complete.** The QA suite is now 19 checks; the demo passes 12, skips 3 for silent narration, skips 1 for no kit, and the kit was built so chapters are checked.
 
 ## Phase C — Real execution
@@ -66,7 +77,8 @@ is not available here; *none* = nothing blocks it.
 
 - [x] Six-scene demo rendered, assembled (86.8 s, 720p24) and reviewed; two defects
       found by looking and fixed (reveal pacing, edges through node labels)
-- [ ] Re-render at the channel's native 1080p30 and review that cut
+- [~] Re-render at the channel's native 1080p30: six scenes captured and four
+      encoded; assemble and QA still to run, and the cut has not been watched yet
 - [ ] Teardown, Anatomy and Factory are not validated and not installed: the
       directive names SeeCode and Anima as the adopted pair and forbids installing
       the others. Their adapters stay labelled unverified, with the reason.

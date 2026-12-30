@@ -17,12 +17,15 @@ scene needs and refuses the rest by not declaring those kinds.
 """
 from __future__ import annotations
 
+import hashlib
+
 import html
 import json
 import shutil
 from pathlib import Path
 
 from ..core.media import MediaError, encode_png_sequence, run
+from ..core.util import read_json
 from .base import (Capabilities, EnginePlan, ProbeResult, RenderContext, RenderResult,
                    scene_content, scene_duration, scene_kind)
 
@@ -94,21 +97,47 @@ class SvgAdapter:
         page_path = workdir / "scene.html"
         page_path.write_text(page, encoding="utf-8")
 
-        capture = run(["node", str(CAPTURE), str(page_path), str(frames_dir),
-                       "--frames", str(frames), "--fps", str(ctx.fps),
-                       "--width", str(ctx.width), "--height", str(ctx.height),
-                       "--alpha", "1", "--seek", "1", "--scale", "1",
-                       "--chrome", str(self.chrome)], timeout=1800)
-        report = json.loads(capture.stdout.strip().splitlines()[-1])
-        if not report.get("ok") or report.get("frames", 0) != frames:
-            raise MediaError(
-                f"capture produced {report.get('frames')} of {frames} frames: "
-                f"{report.get('error', '')}"
-            )
+        # Capture is the slow step: a minute or two for a fifteen-second 1080p
+        # scene. The page's hash says whether the frames on disk belong to this
+        # page, so a run that was interrupted after capture does not capture again.
+        digest = hashlib.sha256(page.encode("utf-8")).hexdigest()
+        marker = workdir / "capture.json"
+        done = read_json(marker) if marker.exists() else {}
+        captured = len(list(frames_dir.glob("frame_*.png")))
+        if done.get("sha256") == digest and done.get("frames") == frames and captured == frames:
+            report = {"ok": True, "frames": captured, "reused": True}
+        else:
+            for stale in frames_dir.glob("frame_*.png"):
+                stale.unlink()
+            capture = run(["node", str(CAPTURE), str(page_path), str(frames_dir),
+                           "--frames", str(frames), "--fps", str(ctx.fps),
+                           "--width", str(ctx.width), "--height", str(ctx.height),
+                           "--alpha", "1", "--seek", "1", "--scale", "1",
+                           "--chrome", str(self.chrome)], timeout=1800)
+            report = json.loads(capture.stdout.strip().splitlines()[-1])
+            if not report.get("ok") or report.get("frames", 0) != frames:
+                raise MediaError(
+                    f"capture produced {report.get('frames')} of {frames} frames: "
+                    f"{report.get('error', '')}"
+                )
+            marker.write_text(json.dumps({"sha256": digest, "frames": frames,
+                                          "fps": ctx.fps, "width": ctx.width,
+                                          "height": ctx.height}), encoding="utf-8")
 
         clip = Path(ctx.media_dir) / f"{scene['id']}-svg.mov"
         clip.parent.mkdir(parents=True, exist_ok=True)
-        _encode_alpha_video(frames_dir, ctx.fps, clip)
+        # An interrupted encode leaves a truncated .mov behind, so the record of a
+        # finished encode is a marker written after it, with the byte count: size
+        # and mtime alone cannot tell a complete file from a half-written one.
+        encoded = workdir / "encode.json"
+        done = read_json(encoded) if encoded.exists() else {}
+        if not (done.get("sha256") == digest and clip.exists()
+                and clip.stat().st_size == done.get("bytes")):
+            if clip.exists():
+                clip.unlink()
+            _encode_alpha_video(frames_dir, ctx.fps, clip)
+            encoded.write_text(json.dumps({"sha256": digest, "bytes": clip.stat().st_size}),
+                               encoding="utf-8")
 
         return RenderResult(
             scene_id=scene["id"],
@@ -117,7 +146,8 @@ class SvgAdapter:
             alpha=True,
             duration_s=round(frames / ctx.fps, 3),
             frames=frames,
-            log=f"captured {report['frames']} frames",
+            log=(f"reused {report['frames']} captured frames" if report.get("reused")
+                 else f"captured {report['frames']} frames"),
             facts=facts,
             workdir=str(workdir),
         )
@@ -287,7 +317,8 @@ def build_page(scene: dict, identity: dict, width: int, height: int,
         for index, element in enumerate(canvas.elements):
             element["in"] = round(0.12 + index * step, 3)
     facts["elements"] = canvas.elements
-    page = _page_shell("".join(canvas.parts), canvas.elements, width, height, duration)
+    page = _page_shell("".join(canvas.parts), canvas.elements, width, height, duration,
+                       progress_fill=accent)
     return page, facts
 
 
@@ -428,7 +459,8 @@ def _derivation(canvas, content, identity, margin, top, width, height, mono_font
         y += _size(identity, 3) * 1.7 + (_size(identity, 1) * 1.2 if note else 0)
 
 
-def _page_shell(svg_body: str, elements: list[dict], width: int, height: int, duration: float) -> str:
+def _page_shell(svg_body: str, elements: list[dict], width: int, height: int, duration: float,
+                progress_fill: str = "#5BC8AF") -> str:
     schedule = json.dumps(elements)
     return f"""<!doctype html>
 <html><head><meta charset="utf-8"><title>scene</title>
@@ -438,23 +470,49 @@ def _page_shell(svg_body: str, elements: list[dict], width: int, height: int, du
   svg {{ position: absolute; inset: 0; }}
   svg * {{ transition: none !important; animation: none !important; }}
 </style></head>
-<body><div class="r2v-frame"><svg xmlns="http://www.w3.org/2000/svg" width="{width}"
- height="{height}" viewBox="0 0 {width} {height}">{svg_body}</svg></div>
+<body><div class="r2v-frame"><svg id="r2v-svg" xmlns="http://www.w3.org/2000/svg" width="{width}"
+ height="{height}" viewBox="0 0 {width} {height}"><g id="r2v-stage"
+ style="transform-box: view-box; transform-origin: {width / 2}px {height / 2}px">{svg_body}</g>
+<rect id="r2v-progress" x="0" y="{height - 3}" width="2" height="3"
+ fill="{progress_fill}"/></svg></div>
 <script>
   const DURATION = {duration};
   const ELEMENTS = {schedule};
   window.DURATION = DURATION;
+  // An explanatory scene is not a slideshow: something has to be moving the whole
+  // time it is on screen. Three layers of motion do that, all of them continuous:
+  // the stage drifts in slowly, the progress hairline creeps across the bottom,
+  // and each element keeps rising for a couple of seconds after it appears
+  // instead of landing dead. A scene that passes the smoothness check and then
+  // sits frozen for six seconds is the failure this is here to prevent.
+  const FADE = 0.8;
+  const RISE = 2.6;
+  const DRIFT = 0.03;
+  const svg = document.getElementById('r2v-svg');
   window.seek = function (t) {{
+    const u = Math.min(1, Math.max(0, t / DURATION));
+    // The drift moves the viewBox rather than scaling a CSS layer: a scaled layer
+    // is composited through a rasterised surface whose alpha comes back one or two
+    // levels off, and the ground colour measurably shifts (it failed the background
+    // check at #F3F0E7 instead of #F4F1EA). Zooming the viewBox re-rasterises the
+    // vectors and leaves the palette exact.
+    const d = DRIFT * u * (2 - u);
+    const vw = {width} / (1 + d), vh = {height} / (1 + d);
+    svg.setAttribute('viewBox', `${{(({width} - vw) / 2).toFixed(3)}} ${{(({height} - vh) / 2).toFixed(3)}} ${{vw.toFixed(3)}} ${{vh.toFixed(3)}}`);
+    const bar = document.getElementById('r2v-progress');
+    if (bar) bar.setAttribute('width', (2 + ({width} - 2) * u).toFixed(2));
     for (const item of ELEMENTS) {{
       const el = document.getElementById(item.id);
       if (!el) continue;
-      const ramp = 0.45;
-      let p = Math.min(1, Math.max(0, (t - item.in) / ramp));
-      p = p < 1 ? p * p * (3 - 2 * p) : 1;
+      const age = t - item.in;
+      let p = Math.min(1, Math.max(0, age / FADE));
+      p = p * p * (3 - 2 * p);
+      const q = Math.min(1, Math.max(0, age / RISE));
+      const rise = (1 - (1 - Math.pow(1 - q, 3))) * 22;
       el.style.opacity = p;
       el.style.transform = item.grow
-        ? `scaleY(${{0.001 + 0.999 * p}})`
-        : `translateY(${{(1 - p) * 14}}px)`;
+        ? `scaleY(${{(0.001 + 0.999 * p).toFixed(4)}})`
+        : `translateY(${{rise.toFixed(2)}}px)`;
     }}
   }};
   window.seek(0);

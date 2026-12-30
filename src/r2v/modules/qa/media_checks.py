@@ -365,15 +365,7 @@ def motion_quality(timeline: list[dict], max_spike_rate: float = 0.02,
             problems.append(f"{entry['scene_id']}: velocity continuity "
                             f"{analysis['smoothness']:.2f} (limit {min_smoothness:.2f})")
     holds = [report["scene_id"] for report in reports if report["status"] == "hold"]
-    # A long hold is a hold, not jank, but it is worth naming: a scene that sits
-    # still for six seconds is a pacing problem even when every movement is smooth.
-    stillest = sorted((r for r in reports if r.get("longest_still_s")),
-                      key=lambda r: r["longest_still_s"], reverse=True)[:1]
     notes = []
-    if stillest:
-        worst = stillest[0]
-        notes.append(f"longest hold {worst['scene_id']} {worst['longest_still_s']}s "
-                     f"({worst['still_fraction']:.0%} of its frames are still)")
     if holds:
         notes.append(f"deliberate holds: {', '.join(holds)}")
     if resumed:
@@ -383,3 +375,77 @@ def motion_quality(timeline: list[dict], max_spike_rate: float = 0.02,
     return {**_check("motion.quality", "fail" if problems else "pass", detail,
                      metric=round(worst_smoothness, 3), limit=min_smoothness, unit="continuity"),
             "scenes": reports}
+
+
+# -- pacing ---------------------------------------------------------------
+# Smoothness and liveliness are different properties. motion.quality above asks
+# whether the movement that happens is smooth; it passed on a demo where every
+# scene sat frozen for six seconds, which is the gap these limits close. A hold
+# is still not jank: a two-second beat between ideas is fine, a six-second one
+# reads as a stall, and a scene that is a quarter identical frames reads as
+# slides rather than animation.
+MAX_HOLD_S = 2.5
+MAX_STILL_FRACTION = 0.25
+
+
+def identical_runs(clip: str) -> dict:
+    """Count frames that are bit-identical to the frame before, at full resolution."""
+    import hashlib
+    import subprocess
+
+    info = probe_video(clip)
+    width, height = int(info["width"]), int(info["height"])
+    size = width * height
+    proc = subprocess.Popen(
+        ["ffmpeg", "-v", "error", "-i", clip, "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    runs: list[int] = []
+    current = 0
+    frames = 0
+    previous: bytes | None = None
+    try:
+        while True:
+            frame = proc.stdout.read(size)
+            if len(frame) < size:
+                break
+            frames += 1
+            digest = hashlib.blake2b(frame, digest_size=16).digest()
+            if digest == previous:
+                current += 1
+            elif current:
+                runs.append(current)
+                current = 0
+            previous = digest
+    finally:
+        if current:
+            runs.append(current)
+        proc.stdout.close()
+        proc.wait()
+    compared = max(1, frames - 1)
+    fps = float(info.get("fps") or 24.0)
+    return {"frames": frames, "identical": sum(runs), "still_fraction": sum(runs) / compared,
+            "longest_frames": max(runs, default=0),
+            "longest_s": round(max(runs, default=0) / max(fps, 1e-6), 2), "fps": fps}
+
+
+def motion_pacing(timeline: list[dict], max_hold_s: float = MAX_HOLD_S,
+                  max_still_fraction: float = MAX_STILL_FRACTION) -> dict:
+    """Fail a scene that holds one frame too long or sits still too much of its time."""
+    problems, reports = [], []
+    for entry in timeline:
+        measured = identical_runs(entry["clip"])
+        reports.append({"scene_id": entry["scene_id"], **{k: (round(v, 3) if isinstance(v, float) else v)
+                                                          for k, v in measured.items()}})
+        if measured["longest_s"] > max_hold_s:
+            problems.append(f"{entry['scene_id']} holds one frame for {measured['longest_s']}s "
+                            f"(limit {max_hold_s}s)")
+        if measured["still_fraction"] > max_still_fraction:
+            problems.append(f"{entry['scene_id']} is {measured['still_fraction']:.0%} identical "
+                            f"frames (limit {max_still_fraction:.0%})")
+    worst_hold = max((r["longest_s"] for r in reports), default=0.0)
+    worst_fraction = max((r["still_fraction"] for r in reports), default=0.0)
+    detail = "; ".join(problems) or (
+        f"{len(reports)} clips keep moving; longest hold {worst_hold}s, "
+        f"most static {worst_fraction:.0%} of frames")
+    return {**_check("motion.pacing", "fail" if problems else "pass", detail,
+                     metric=worst_hold, limit=max_hold_s, unit="s"), "scenes": reports}
