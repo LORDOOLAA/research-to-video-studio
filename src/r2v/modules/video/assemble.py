@@ -92,11 +92,9 @@ def assemble(timeline: list[dict], narration: dict, script: dict, out_dir: str |
 
     master = out_dir / "master.mp4"
     silent = _is_silent(track)
-    if silent:
-        # Nothing to normalise, and normalising silence would only amplify noise.
-        mux_audio(cut, track, master, target_lufs=0.0)
-    else:
-        mux_audio(cut, track, master, target_lufs=target_lufs)
+    # Nothing to normalise when the narration is silent, and loudnorm rejects a
+    # target it cannot reach.
+    mux_audio(cut, track, master, target_lufs=target_lufs, normalise=not silent)
 
     cues = []
     by_id = {scene["id"]: scene for scene in script.get("scenes", [])}

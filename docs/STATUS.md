@@ -11,6 +11,7 @@ Last updated 2026-12-30, at version 0.1.0.
 | Mock engine, compositing, narration, assembly, acoustic sync | `tests/integration/test_pipeline_media.py`, 7 tests |
 | SVG engine: seekable page, capture with alpha, ProRes 4444 | same file; also rendered the demo's first scene by hand |
 | End-to-end through the CLI | `tests/e2e/test_end_to_end.py` |
+| The full demo episode | six scenes rendered, assembled to an 86.8 s master, reviewed at four-second intervals and per-scene key frames, `verdict: pass_with_skips` (both skips are audio: the demo's narration is silent by design) |
 
 ## Written but not verified here
 
@@ -22,16 +23,18 @@ Last updated 2026-12-30, at version 0.1.0.
 | OpenAI-compatible model provider | requires an endpoint and a key; no paid service is used by default | point it at any local OpenAI-compatible server |
 | Publishing upload | deliberately not implemented in 0.1.0 | — |
 
-## Known open issues
+## What is not verified yet, and why
 
-1. **Structural sync tolerance in the end-to-end fixture.** At 10 fps the synthetic
-   fixture reports a 200 ms worst clip-boundary error, which is two frames. The
-   cause is frame-quantised padding in `pad_video_to` when the mock clip's encoded
-   duration already exceeds its slot. The acoustic measurement agrees the audio is
-   where it should be (0 ms), so this is a planning/measurement mismatch, not
-   drift. It fails loudly rather than being tolerated; the fix is to derive the
-   timeline slot from the padded clip's measured duration.
-2. **No live-engine CI.** The five third-party engines are absent from the test
+These are gaps in coverage rather than known defects. The earlier structural-sync
+defect is fixed: the no-pad path copies instead of re-encoding, the timeline points
+at the padded clip that is actually in the master, and each slot is derived from
+that clip's measured duration snapped to the frame grid. It now reports 0.6 ms on
+the demo and 0.0 ms in the synthetic fixture.
+
+1. **No live-engine CI.** The five third-party engines are absent from the test
    environment, so their adapters are covered by contract tests only.
-3. **Narration is silent by default.** The `silent` provider makes the pipeline
+2. **Narration is silent by default.** The `silent` provider makes the pipeline
    runnable anywhere; a channel that wants audio configures `command` or `http`.
+   The acoustic sync check is therefore skipped on the demo, and is proven
+   separately by the toned-track integration test.
+3. **The publishing kit is not uploaded anywhere**, by design.

@@ -234,11 +234,12 @@ def build_page(scene: dict, identity: dict, width: int, height: int,
 
     eyebrow = content.get("eyebrow")
     title = content.get("title")
-    times = _schedule(6, duration)
-    reveal = iter(times + [times[-1] if times else 0.0] * 20)
-
+    # Reveal times are assigned after the scene is built, because the number of
+    # elements is only known then: a chart emits a hundred, a card six. Elements
+    # are placed in document order across the first 78% of the scene, so a scene
+    # with many parts does not dump them all at the same instant.
     def next_time() -> float:
-        return next(reveal)
+        return 0.0
 
     # Layout is anchored to the frame, not stacked from the margin: a title that
     # drifts with the eyebrow's presence is how two lines end up on top of each
@@ -278,6 +279,12 @@ def build_page(scene: dict, identity: dict, width: int, height: int,
         canvas.add(_text(margin, height - margin * 0.6, str(footnote), _size(identity, 0), dim,
                          body_font), label=str(footnote), start=next_time())
 
+    total = len(canvas.elements)
+    if total:
+        span = max(0.6, duration * 0.78)
+        step = span / max(1, total - 1)
+        for index, element in enumerate(canvas.elements):
+            element["in"] = round(0.12 + index * step, 3)
     facts["elements"] = canvas.elements
     page = _page_shell("".join(canvas.parts), canvas.elements, width, height, duration)
     return page, facts
@@ -332,9 +339,12 @@ def _chart(canvas, content, identity, margin, top, width, height, body_font, mon
                    f'style="transform-box:fill-box;transform-origin:bottom"/>',
                    label=f"bar {label}", start=next_time(), grow=True, origin="bottom")
         if index == highlight or index % label_every == 0:
-            canvas.add(_text(x + bar_w / 2, baseline - bar_h - 14, f"{value:.2f}" if maximum <= 1
-                             else f"{value:g}", _size(identity, 1), ink, mono_font, anchor="middle"),
-                       label=f"value {label}", start=next_time())
+            value_text = f"{value:.2f}" if maximum <= 1 else f"{value:g}"
+            # The label recorded for QA is the text actually drawn: a check that
+            # looks for "0.51" on screen cannot match a label that says "value 23".
+            canvas.add(_text(x + bar_w / 2, baseline - bar_h - 14, value_text,
+                             _size(identity, 1), ink, mono_font, anchor="middle"),
+                       label=f"{value_text} ({label})", start=next_time())
             canvas.add(_text(x + bar_w / 2, baseline + _size(identity, 1) * 1.4, label,
                              _size(identity, 1), dim, body_font, anchor="middle"),
                        label=f"label {label}", start=next_time())
@@ -369,8 +379,12 @@ def _diagram(canvas, content, identity, margin, top, width, height, font, ink, d
         label = str(node.get("label", node["id"]))
         box_w = max(140, min(320, 18 + len(label) * 11))
         color = accent if node.get("accent") else ink
+        # The box is filled with the ground, not left transparent: an edge drawn
+        # underneath would otherwise run straight through the label (seen in the
+        # rendered diagram frame).
         canvas.add(f'<rect __ID__ __STYLE__ x="{x - box_w / 2:.1f}" y="{y - 30:.1f}" width="{box_w:.1f}" '
-                   f'height="60" rx="10" fill="none" stroke="{color}" stroke-width="2"/>',
+                   f'height="60" rx="10" fill="{identity.get("ground", "#000000")}" '
+                   f'stroke="{color}" stroke-width="2"/>',
                    label=f"node {label}", start=next_time())
         canvas.add(_text(x, y + 7, label, _size(identity, 1), color, font, anchor="middle"),
                    label=f"node text {label}", start=next_time())

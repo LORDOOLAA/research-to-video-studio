@@ -268,15 +268,22 @@ def normalise_loudness(src: str | Path, dst: str | Path, target_lufs: float = -1
 
 
 def mux_audio(video: str | Path, audio: str | Path, dst: str | Path,
-              target_lufs: float = -16.0) -> Path:
-    """Attach narration to a video, cutting at the narration's end, not the video's."""
+              target_lufs: float = -16.0, normalise: bool = True) -> Path:
+    """Attach narration to a video, cutting at the narration's end, not the video's.
+
+    ``normalise=False`` is for silent narration: loudnorm requires a target above
+    -70 LUFS, and asking it to normalise silence produced "Numerical result out of
+    range" instead of a file.
+    """
     video, audio, dst = Path(video), Path(audio), Path(dst)
     dst.parent.mkdir(parents=True, exist_ok=True)
-    run([FFMPEG, "-v", "error", "-y", "-i", str(video), "-i", str(audio),
-         "-map", "0:v", "-map", "1:a",
-         "-af", f"loudnorm=I={target_lufs}:TP=-1.5:LRA=11",
-         "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
-         "-shortest", "-movflags", "+faststart", str(dst)])
+    cmd = [FFMPEG, "-v", "error", "-y", "-i", str(video), "-i", str(audio),
+           "-map", "0:v", "-map", "1:a"]
+    if normalise:
+        cmd += ["-af", f"loudnorm=I={target_lufs}:TP=-1.5:LRA=11"]
+    cmd += ["-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+            "-shortest", "-movflags", "+faststart", str(dst)]
+    run(cmd)
     return dst
 
 

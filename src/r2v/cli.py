@@ -321,6 +321,14 @@ def cmd_render(args) -> int:
     config, project, store = _ctx(args)
     scenes = store.read("scenes")
     registry = build_registry(config)
+    # --only renders a subset, which is what a long episode needs when one scene
+    # is being fixed: re-rendering twenty minutes to change one card is waste.
+    if getattr(args, "only", None):
+        wanted = {part.strip() for part in args.only.split(",") if part.strip()}
+        missing = wanted - {scene["id"] for scene in scenes["scenes"]}
+        if missing:
+            raise StageError(f"--only names scenes that do not exist: {sorted(missing)}")
+        scenes["scenes"] = [scene for scene in scenes["scenes"] if scene["id"] in wanted]
     results, failures = [], []
     for scene in scenes["scenes"]:
         engine_id = scene["engine"]["id"]
@@ -357,7 +365,22 @@ def cmd_render(args) -> int:
 
     composed = composite(results, project.media_path("composite"), config) if results else []
     record = {"scenes": results, "composed": composed, "failures": failures}
-    atomic_write_json(project.media_dir / "render" / "results.json", record)
+    previous_path = project.media_dir / "render" / "results.json"
+    if getattr(args, "only", None) and previous_path.exists():
+        # Merge a partial render into the previous record instead of dropping the
+        # scenes that were not re-rendered.
+        previous = read_json(previous_path)
+        kept_scenes = {scene["scene_id"]: scene for scene in previous.get("scenes", [])}
+        kept_composed = {entry["scene_id"]: entry for entry in previous.get("composed", [])}
+        for entry in results:
+            kept_scenes[entry["scene_id"]] = entry
+        for entry in composed:
+            kept_composed[entry["scene_id"]] = entry
+        order = [scene["id"] for scene in store.read("scenes")["scenes"]]
+        record = {"scenes": [kept_scenes[i] for i in order if i in kept_scenes],
+                  "composed": [kept_composed[i] for i in order if i in kept_composed],
+                  "failures": failures}
+    atomic_write_json(previous_path, record)
     project.mark("render", "done" if not failures else "partial",
                  f"{len(results)} rendered, {len(failures)} failed")
     for entry in composed:
@@ -578,7 +601,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("action", choices=["build"])
     p.set_defaults(func=cmd_scenes)
 
-    sub.add_parser("render", help="render and composite every scene").set_defaults(func=cmd_render)
+    p = sub.add_parser("render", help="render and composite scenes")
+    p.add_argument("--only", default=None, help="comma-separated scene ids to render")
+    p.set_defaults(func=cmd_render)
 
     p = sub.add_parser("narrate", help="generate narration audio")
     p.add_argument("--provider", default=None)

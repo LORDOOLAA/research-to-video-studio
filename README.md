@@ -34,9 +34,11 @@ r2v --project my-episode stage list   # what each stage needs and produces
 
 A complete demo lives in [`examples/birthday-problem`](examples/birthday-problem):
 six scenes, real typography, a chart, a derivation, and a claims ledger whose
-numbers are computed by a script rather than typed by hand. Its first scene has
-been rendered and inspected frame by frame; the full six-scene cut has **not** been
-rendered or watched yet, and [`docs/STATUS.md`](docs/STATUS.md) says so.
+numbers are computed by a script rather than typed by hand. The full six-scene
+cut has been rendered and reviewed: 86.8 s, 1280x720 at 24 fps, with frames sampled
+every four seconds across the whole cut and every scene's key frame inspected. It
+passed its own quality checks with two skips, both audio, because the demo's
+narration is silent by design. See [`docs/STATUS.md`](docs/STATUS.md).
 
 ```bash
 cd examples/birthday-problem && python3 build_demo.py
