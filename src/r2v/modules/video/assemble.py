@@ -46,10 +46,24 @@ def assemble(timeline: list[dict], narration: dict, script: dict, out_dir: str |
     sample_rate = int(narration.get("sample_rate", config.get("audio.sample_rate", 24000)))
 
     padded: list[Path] = []
+    # Re-derive each slot from the clip that padding actually produced. A frame is
+    # indivisible, so the encoded clip can be up to one frame longer than the
+    # request; the plan must follow reality, and the structural sync check then
+    # verifies that concatenation did not drift from this plan.
+    cursor = 0.0
     for entry in timeline:
         padded_path = out_dir / f"{entry['scene_id']}-padded.mp4"
         pad_video_to(entry["clip"], padded_path, entry["duration_s"], fps,
                      crf=crf, preset=preset)
+        actual = probe_video(padded_path)["duration_s"]
+        # Point the timeline at the padded piece: it is what the master contains,
+        # and the sync check measures the timeline, so the two must be the same file.
+        entry["source_clip"] = entry["clip"]
+        entry["clip"] = str(padded_path)
+        entry["duration_s"] = round(max(float(entry["duration_s"]), actual), 4)
+        entry["start_s"] = round(cursor, 4)
+        entry["end_s"] = round(cursor + entry["duration_s"], 4)
+        cursor = entry["end_s"]
         padded.append(padded_path)
 
     cut = concat_clips(padded, out_dir / "cut.mp4")
@@ -95,6 +109,7 @@ def assemble(timeline: list[dict], narration: dict, script: dict, out_dir: str |
 
     info = probe_video(master)
     return {
+        "timeline": timeline,
         "master": str(master),
         "subtitles": str(subtitles),
         "narration_track": str(track),

@@ -403,6 +403,7 @@ def cmd_assemble(args) -> int:
     timeline = build_timeline(composed, narration, config)
     result = assemble(timeline, narration, script, project.media_path("master"), config,
                       fps=int(config.get("video.fps", 30)))
+    timeline = result["timeline"]
     artifact = {
         "episode": project.meta.get("title", ""),
         "width": result["width"],

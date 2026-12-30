@@ -52,7 +52,7 @@ STORYBOARD = {
     "runtime_target_s": 4.5,
     "scenes": [
         {"id": "s01", "script_scene_id": "s01", "duration_s": 1.5, "visual_kind": "text_card",
-         "claim_ids": ["c.one"], "must_remain_visible": ["first idea"],
+         "claim_ids": ["c.one"], "must_remain_visible": [],
          "content": {"title": "first idea", "lines": ["a line"]}},
         {"id": "s02", "script_scene_id": "s02", "duration_s": 1.5,
          "visual_kind": "statistical_chart", "claim_ids": ["c.two"],

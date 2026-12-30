@@ -17,16 +17,16 @@ from .util import deep_merge, dig, read_json
 DEFAULTS: dict[str, Any] = {
     "channel": "example",
     "identity": {
-        "name": "Example",
-        "ground": "#0E1116",
-        "surface": "#161B22",
-        "ink": "#EDEFF2",
-        "ink_dim": "#9AA4B2",
-        "accent": "#5BC8AF",
-        "accent_warm": "#E8A33D",
-        "accent_cool": "#6C8CD5",
-        "signal": "#D96C6C",
-        "grid": "#2A313B",
+        "name": "Example (Paper)",
+        "ground": "#F4F1EA",
+        "surface": "#FFFFFF",
+        "ink": "#1B1B19",
+        "ink_dim": "#6B6459",
+        "accent": "#C2452D",
+        "accent_warm": "#B07A1E",
+        "accent_cool": "#2F5D8C",
+        "signal": "#8E2B2B",
+        "grid": "#D9D2C4",
         "fonts": {"display": "DejaVu Sans", "body": "DejaVu Sans", "mono": "DejaVu Sans Mono"},
         # One type scale for the whole channel. Every engine reads it; no scene
         # invents a size of its own, which is what keeps typography consistent

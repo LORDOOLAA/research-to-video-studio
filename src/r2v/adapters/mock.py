@@ -56,27 +56,34 @@ class MockAdapter:
         accent = content.get("accent") or ctx.identity.get("accent", "#5BC8AF").lstrip("#")
         ground = ctx.ground.lstrip("#")
         speed = float(content.get("speed", 0.12))
-        bar_w = int(ctx.width * 0.08)
-        travel = ctx.width + bar_w
-        x_expr = f"mod(t*{speed:.4f}*{travel},{travel})-{bar_w}"
-
         marks = content.get("marks") or []
+        bar_w = int(ctx.width * 0.08)
+        bar_h = int(ctx.height * 0.16)
+        bar_y = int(ctx.height * 0.42)
+        travel = ctx.width + bar_w
+        # drawbox evaluates its expressions once at configuration time, so a moving
+        # element has to be an overlay, whose x expression is evaluated per frame.
         filters = [
-            f"drawbox=x='{x_expr}':y={int(ctx.height * 0.42)}:w={bar_w}:h={int(ctx.height * 0.16)}:"
-            f"color=0x{accent}@1:t=fill"
+            f"[1:v]format=rgba,colorchannelmixer=aa=1.0[bar]",
+            f"[0:v][bar]overlay=x='mod(t*{speed:.4f}*{travel},{travel})-{bar_w}':y={bar_y}:"
+            f"eval=frame:shortest=1[withbar]",
         ]
-        for index, mark in enumerate(marks[:4]):
+        for index, _mark in enumerate(marks[:4]):
             top = int(ctx.height * (0.66 + 0.06 * index))
-            width = int(ctx.width * min(0.7, 0.08 + 0.06 * len(str(mark))))
+            width = int(ctx.width * 0.45)
             filters.append(
-                f"drawbox=x={int(ctx.width * 0.1)}:y={top}:w={width}:h={max(6, ctx.height // 60)}:"
-                f"color=0x{ctx.identity.get('ink', '#EDEFF2').lstrip('#')}@0.85:t=fill"
+                f"[withbar]drawbox=x={int(ctx.width * 0.1)}:y={top}:w={width}:"
+                f"h={max(4, ctx.height // 60)}:"
+                f"color=0x{ctx.identity.get('ink', '#EDEFF2').lstrip('#')}@0.85:t=fill[mark{index}]"
             )
+            filters.append(f"[mark{index}]null[withbar]")
 
         run(["ffmpeg", "-v", "error", "-y",
              "-f", "lavfi", "-i",
              f"color=c=0x{ground}:s={ctx.width}x{ctx.height}:r={ctx.fps}:d={duration:.3f}",
-             "-vf", ",".join(filters),
+             "-f", "lavfi", "-i",
+             f"color=c=0x{accent}:s={bar_w}x{bar_h}:r={ctx.fps}:d={duration:.3f}",
+             "-filter_complex", ";".join(filters), "-map", "[withbar]",
              "-c:v", "libx264", "-preset", ctx.preset, "-crf", str(ctx.crf),
              "-pix_fmt", "yuv420p", str(out)])
 

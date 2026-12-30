@@ -168,9 +168,9 @@ def pad_video_to(src: str | Path, dst: str | Path, seconds: float, fps: int,
     dst = Path(dst)
     dst.parent.mkdir(parents=True, exist_ok=True)
     if pad <= 0:
-        run([FFMPEG, "-v", "error", "-y", "-i", str(src),
-             "-r", str(fps), "-c:v", "libx264", "-preset", preset,
-             "-crf", str(crf), "-pix_fmt", pix_fmt, str(dst)])
+        # Copy rather than re-encode: re-encoding to the same frame rate is not a
+        # no-op, it re-quantises the duration (1.5 s became 1.6 s at 10 fps).
+        run([FFMPEG, "-v", "error", "-y", "-i", str(src), "-c", "copy", str(dst)])
         return dst
     run([FFMPEG, "-v", "error", "-y", "-i", str(src),
          "-filter_complex", f"[0:v]tpad=stop_mode=clone:stop_duration={pad:.3f},setpts=PTS-STARTPTS[v]",
