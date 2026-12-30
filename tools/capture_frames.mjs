@@ -134,7 +134,11 @@ try {
       document.head.appendChild(style);
       document.querySelectorAll("rect").forEach((rect) => {
         const fill = (rect.getAttribute("style") || "") + (rect.getAttribute("fill") || "");
-        if (/anatomy-card|sc-paper|#fbfbfa|#131313/i.test(fill)) rect.style.fill = g;
+        // With alpha requested, a white or near-white card is a background too:
+        // several engines paint their plate as an opaque rect rather than a CSS
+        // background, so removing the CSS alone leaves a white box in the frame.
+        const cardish = /anatomy-card|sc-paper|#fbfbfa|#fefefe|#fff\b|#ffffff|\bwhite\b|#131313/i;
+        if (cardish.test(fill)) rect.style.fill = g;
       });
       return g;
     })()`, returnByValue: true,

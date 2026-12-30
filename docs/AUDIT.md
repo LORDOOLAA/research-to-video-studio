@@ -75,8 +75,8 @@ Legend: **T** implemented and tested · **U** implemented but untested here ·
 | SVG engine (built-in) | T | Used to render the demo; capture-with-alpha test in CI |
 | Mock engine | T | Renders real clips in integration tests |
 | Manim adapter | U | Written against the CLI; Manim is not installed here |
-| SeeCode adapter | **T (run 2026-12-30)** | Rendered a flowchart through the adapter: 96 frames, alpha. Open: its watermark survives the capture clean step |
-| Anima adapter | **U (run, output not shippable)** | Rendered its `neuron` example: 96 frames. Its card is opaque white, which the compositor would reject; open |
+| SeeCode adapter | **T (run 2026-12-30)** | Rendered a flowchart through the adapter: 48-96 frames, alpha, watermark off, 82.9% of the frame transparent |
+| Anima adapter | **T (run 2026-12-30)** | Rendered its `neuron` example: 72-96 frames, 94.6% of the frame transparent after the card fix |
 | Anatomy / Factory / Teardown adapters | U | Written, never run; each needs its own checkout |
 | Narration (measured durations) | T | Silent and tone providers tested end to end |
 | Command-line TTS provider | U | Template-driven; no TTS binary in this environment |

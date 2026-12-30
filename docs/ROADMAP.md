@@ -41,14 +41,13 @@ is not available here; *none* = nothing blocks it.
       three page-engine adapters were passing, and the alpha encoder did not create
       its output directory.
 - [x] Anima: rendered its `neuron` example through the adapter — 96 frames, 4.0 s.
-- [ ] **SeeCode watermark survives `--clean`.** Its wordmark is not matched by the
-      selectors the capture driver removes. Needs either a `--select` on the figure
-      or a documented config toggle.
-- [ ] **Anima's card is opaque white.** The capture forces the documented CSS
-      variables, but this page fills its card from a value the forcing does not
-      reach, so the clip has an alpha channel and a white card in it. The
-      compositor's background check would fail it, which is the contract working,
-      but the adapter should force the card colour properly.
+- [x] **SeeCode watermark fixed.** The adapter now sets the engine's own
+      `watermark false` (global scope) before rendering. Verified by frame: the
+      wordmark is gone and 82.9% of the frame is fully transparent.
+- [x] **Anima's opaque card fixed.** The capture driver now treats a white or
+      near-white rect as a background when alpha is requested, which is what these
+      pages draw their plate as. Verified by frame and by measurement: 94.6% of the
+      frame is fully transparent.
 
 
 - [x] Six-scene demo rendered, assembled (86.8 s, 720p24) and reviewed; two defects

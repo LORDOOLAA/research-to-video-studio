@@ -81,6 +81,11 @@ class SeeCodeAdapter:
             raise RuntimeError("SeeCode CLI not found")
         workdir = Path(ctx.workdir) / scene["id"]
         workdir.mkdir(parents=True, exist_ok=True)
+        # Its wordmark is drawn by the engine and is not one of the elements the
+        # capture driver strips. The engine has a setting for it, so use the
+        # engine's own switch rather than removing pixels after the fact.
+        run(["node", str(cli), "config", "set", "watermark", "false", "--global"],
+            cwd=str(self.root), timeout=120, check=False)
         spec_path = workdir / "spec.json"
         spec_path.write_text(json.dumps(_spec(scene), indent=2), encoding="utf-8")
         page = workdir / "diagram.html"
