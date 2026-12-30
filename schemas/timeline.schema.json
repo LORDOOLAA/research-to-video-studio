@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "timeline",
+  "description": "The assembled episode: every clip, where it starts, and how its background was handled.",
+  "type": "object",
+  "required": ["width", "height", "fps", "ground", "clips", "total_s"],
+  "additionalProperties": false,
+  "properties": {
+    "episode": {"type": "string"},
+    "width": {"type": "integer", "minimum": 2},
+    "height": {"type": "integer", "minimum": 2},
+    "fps": {"type": "integer", "minimum": 1},
+    "ground": {"type": "string"},
+    "master": {"type": "string"},
+    "subtitles": {"type": "string"},
+    "total_s": {"type": "number", "minimum": 0},
+    "clips": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["scene_id", "clip", "engine", "start_s", "end_s"],
+        "additionalProperties": false,
+        "properties": {
+          "scene_id": {"type": "string"},
+          "clip": {"type": "string"},
+          "source_clip": {"type": "string"},
+          "engine": {"type": "string"},
+          "alpha": {"type": "boolean"},
+          "duration_s": {"type": "number", "minimum": 0},
+          "start_s": {"type": "number", "minimum": 0},
+          "end_s": {"type": "number", "minimum": 0},
+          "narration_id": {"type": "string"},
+          "normalisation": {"type": "string"},
+          "background_controlled": {"type": "boolean"}
+        }
+      }
+    }
+  }
+}

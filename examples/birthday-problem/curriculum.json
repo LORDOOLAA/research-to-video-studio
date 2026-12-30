@@ -1,0 +1,18 @@
+{
+  "channel": "example",
+  "concepts": {
+    "probability": {"prereq": [], "season": 1, "difficulty": 1,
+      "summary": "A probability is a number between 0 and 1 for how often an event happens."},
+    "counting_pairs": {"prereq": ["probability"], "season": 1, "difficulty": 2,
+      "summary": "n things form n(n-1)/2 unordered pairs."},
+    "independence": {"prereq": ["probability"], "season": 1, "difficulty": 2,
+      "summary": "Two events are independent when one does not change the other's chance."},
+    "birthday_problem": {"prereq": ["counting_pairs", "independence"], "season": 1, "difficulty": 3,
+      "summary": "In a group of 23, a shared birthday is more likely than not."}
+  },
+  "episodes": [
+    {"episode": "demo-01", "season": 1, "number": 1,
+     "concepts_introduced": ["probability", "counting_pairs", "independence", "birthday_problem"],
+     "status": "planned"}
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "evaluation",
+  "description": "Weighted, justified scoring of candidates. A score with no written reason is rejected by the scorer.",
+  "type": "object",
+  "required": ["axes", "weights", "ranked"],
+  "additionalProperties": false,
+  "properties": {
+    "axes": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+    "weights": {"type": "object", "additionalProperties": {"type": "number", "minimum": 0}},
+    "ranked": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["paper_id", "scores", "total", "percent", "verdict"],
+        "additionalProperties": false,
+        "properties": {
+          "paper_id": {"type": "string"},
+          "title": {"type": "string"},
+          "scores": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "required": ["score", "why"],
+              "additionalProperties": false,
+              "properties": {
+                "score": {"type": "integer", "minimum": 0, "maximum": 5},
+                "why": {"type": "string", "minLength": 1}
+              }
+            }
+          },
+          "total": {"type": "number"},
+          "percent": {"type": "number"},
+          "verdict": {"type": "string", "enum": ["accept", "hold", "reject"]},
+          "rejections": {"type": "array", "items": {"type": "string"}},
+          "summary": {"type": "string"}
+        }
+      }
+    },
+    "winner": {"type": ["string", "null"]},
+    "notes": {"type": "string"}
+  }
+}

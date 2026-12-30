@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+
+# Project state produced by runs: never commit a working project
+.r2v/
+artifacts/
+media/
+projects/
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+channels/*/channel.local.json
+*.pem
+*.key
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+
+# Media output
+*.mp4
+*.mov
+*.wav
+*.mp3
+*.m4a
+*.srt
+!tests/fixtures/**/*.wav
+
+# Third-party checkouts used for adapter development
+vendor/
+third_party/

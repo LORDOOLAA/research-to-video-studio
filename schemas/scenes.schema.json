@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "scenes",
+  "description": "The scene/1 contract handed to every visual engine, plus the selector's decision for each scene.",
+  "type": "object",
+  "required": ["scenes", "identity"],
+  "additionalProperties": false,
+  "properties": {
+    "episode": {"type": "string"},
+    "identity": {
+      "type": "object",
+      "required": ["ground", "ink", "accent"],
+      "additionalProperties": true,
+      "properties": {
+        "ground": {"type": "string", "pattern": "^#[0-9A-Fa-f]{6}$"},
+        "ink": {"type": "string", "pattern": "^#[0-9A-Fa-f]{6}$"},
+        "accent": {"type": "string", "pattern": "^#[0-9A-Fa-f]{6}$"}
+      }
+    },
+    "scenes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "index", "intent", "visual", "duration", "engine"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {"type": "string", "pattern": "^s[0-9]{2,3}$"},
+          "index": {"type": "integer", "minimum": 0},
+          "act": {"type": "integer", "minimum": 1},
+          "beat_ids": {"type": "array", "items": {"type": "string"}},
+          "intent": {"type": "string", "minLength": 1},
+          "narration": {"type": "string"},
+          "visual": {
+            "type": "object",
+            "required": ["kind", "content"],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["math_derivation", "algorithm_flow", "molecular_mechanism", "mechanical_system",
+                         "manufacturing_line", "statistical_chart", "neural_architecture", "diagram",
+                         "text_card", "footage"]
+              },
+              "content": {"type": "object"},
+              "must_remain_visible": {"type": "array", "items": {"type": "string"}}
+            }
+          },
+          "engine": {
+            "type": "object",
+            "required": ["id", "reason"],
+            "additionalProperties": false,
+            "properties": {
+              "id": {"type": "string"},
+              "reason": {"type": "string"},
+              "score": {"type": "number"},
+              "rejected": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["id", "why"],
+                  "additionalProperties": false,
+                  "properties": {"id": {"type": "string"}, "why": {"type": "string"}}
+                }
+              }
+            }
+          },
+          "duration": {
+            "type": "object",
+            "required": ["target_s"],
+            "additionalProperties": false,
+            "properties": {
+              "target_s": {"type": "number", "minimum": 0},
+              "min_s": {"type": "number", "minimum": 0},
+              "max_s": {"type": "number", "minimum": 0},
+              "narration_ids": {"type": "array", "items": {"type": "string"}}
+            }
+          },
+          "constraints": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "min_font_px": {"type": "integer", "minimum": 8},
+              "safe_area": {"type": "number", "minimum": 0, "maximum": 0.4},
+              "palette_role": {"type": "string"},
+              "allow_transparency": {"type": "boolean"}
+            }
+          },
+          "provenance": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    }
+  }
+}

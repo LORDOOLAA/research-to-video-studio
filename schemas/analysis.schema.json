@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "analysis",
+  "description": "Deep reading of one paper: what it claims, how it was tested, and what it does not show.",
+  "type": "object",
+  "required": ["paper_id", "summary", "sections", "limitations"],
+  "additionalProperties": false,
+  "properties": {
+    "paper_id": {"type": "string"},
+    "summary": {"type": "string", "minLength": 1},
+    "sections": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["heading", "summary"],
+        "additionalProperties": false,
+        "properties": {
+          "heading": {"type": "string"},
+          "summary": {"type": "string"},
+          "key_points": {"type": "array", "items": {"type": "string"}},
+          "source_locator": {"type": "string"}
+        }
+      }
+    },
+    "method": {"type": "string"},
+    "results": {"type": "string"},
+    "limitations": {"type": "array", "items": {"type": "string"}},
+    "assumptions": {"type": "array", "items": {"type": "string"}},
+    "open_questions": {"type": "array", "items": {"type": "string"}},
+    "reproductions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "what", "status"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {"type": "string"},
+          "what": {"type": "string"},
+          "status": {"type": "string", "enum": ["not_attempted", "attempted", "reproduced", "failed"]},
+          "artifact": {"type": "string"},
+          "notes": {"type": "string"}
+        }
+      }
+    },
+    "sources": {"type": "array", "items": {"type": "string"}}
+  }
+}

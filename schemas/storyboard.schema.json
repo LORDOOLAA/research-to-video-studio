@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "storyboard",
+  "description": "Scene order, timing and visual intent, before any engine is chosen. One scene must earn its place.",
+  "type": "object",
+  "required": [
+    "scenes"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "runtime_target_s": {
+      "type": "number",
+      "minimum": 0
+    },
+    "scenes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "duration_s",
+          "visual_kind"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^s[0-9]{2,3}$"
+          },
+          "script_scene_id": {
+            "type": "string"
+          },
+          "duration_s": {
+            "type": "number",
+            "minimum": 0
+          },
+          "visual_kind": {
+            "type": "string",
+            "enum": [
+              "math_derivation",
+              "algorithm_flow",
+              "molecular_mechanism",
+              "mechanical_system",
+              "manufacturing_line",
+              "statistical_chart",
+              "neural_architecture",
+              "diagram",
+              "text_card",
+              "footage"
+            ]
+          },
+          "engine": {
+            "type": "string"
+          },
+          "must_remain_visible": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "claim_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "transition": {
+            "type": "string",
+            "enum": [
+              "cut",
+              "fade",
+              "hold"
+            ]
+          },
+          "content": {
+            "type": "object",
+            "description": "The material the scene shows: series, nodes, expressions, labels."
+          },
+          "narration": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

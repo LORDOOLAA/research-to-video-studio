@@ -1,0 +1,61 @@
+{
+  "paper_id": "demo:birthday-problem",
+  "claims": [
+    {
+      "id": "b.p23",
+      "statement": "With 23 people the chance that two share a birthday is slightly over one half.",
+      "value": "0.5073",
+      "unit": "probability",
+      "provenance": "reproduced",
+      "reproduction_id": "exact-enumeration",
+      "source_locator": "computed: complement product over 365 days, n=23",
+      "confidence": "high"
+    },
+    {
+      "id": "b.pairs",
+      "statement": "23 people form 253 distinct pairs.",
+      "value": 253,
+      "unit": "pairs",
+      "provenance": "reproduced",
+      "reproduction_id": "exact-enumeration",
+      "source_locator": "computed: C(23,2)",
+      "confidence": "high"
+    },
+    {
+      "id": "b.expected",
+      "statement": "The expected number of shared-birthday pairs at 23 people is 253/365.",
+      "value": "0.693",
+      "unit": "pairs",
+      "provenance": "reproduced",
+      "reproduction_id": "exact-enumeration",
+      "source_locator": "computed: 253/365",
+      "confidence": "high"
+    },
+    {
+      "id": "b.constant",
+      "statement": "For N equally likely options, half odds arrive at about sqrt(2 ln 2) * sqrt(N).",
+      "value": "1.1774",
+      "unit": "multiplier",
+      "provenance": "reproduced",
+      "reproduction_id": "exact-enumeration",
+      "source_locator": "computed: sqrt(2 ln 2)",
+      "confidence": "high"
+    },
+    {
+      "id": "b.thousand",
+      "statement": "With 1000 equally likely options, the half-odds group size is 38.",
+      "value": 38,
+      "unit": "people",
+      "provenance": "reproduced",
+      "reproduction_id": "exact-enumeration",
+      "source_locator": "computed: smallest n with P(n) > 0.5 over 1000 options",
+      "confidence": "high"
+    }
+  ],
+  "verification": {
+    "problems": [],
+    "by_provenance": {
+      "reproduced": 5
+    }
+  }
+}

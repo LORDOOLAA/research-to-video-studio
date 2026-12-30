@@ -1,0 +1,194 @@
+"""The pipeline: stages, their artifacts, and the prompt packets agents fill in.
+
+Each stage declares what it needs and what it produces. The deterministic stages
+have a runner here; the cognitive ones do not, by design. They write a packet and
+wait for an artifact, which is what keeps the framework model-agnostic and free.
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from .core.artifacts import ArtifactStore
+from .core.config import Config
+from .core.errors import StageError
+from .core.project import Project
+
+
+@dataclass
+class StageSpec:
+    name: str
+    artifact: str
+    needs: list[str] = field(default_factory=list)
+    cognitive: bool = False
+    summary: str = ""
+    instructions: str = ""
+
+
+STAGES: list[StageSpec] = [
+    StageSpec("discover", "candidates", [], False,
+              "Search the scholarly sources for candidate papers.",
+              "Run `r2v discover <query>`. Ranking is by relevance from the sources, "
+              "not by citation count: popularity is not quality."),
+    StageSpec("evaluate", "evaluation", ["candidates"], True,
+              "Score candidates on the rubric and pick one.",
+              "Fill `scores.json` with an integer 0-5 and a written justification for every "
+              "axis, then run `r2v evaluate scores.json`. A score without a reason is refused, "
+              "and a hard rejection overrides the total."),
+    StageSpec("place", "placement", ["evaluation"], False,
+              "Check the paper's concepts against the curriculum.",
+              "Run `r2v place --concepts a,b,c --paper-id <id>`. It refuses concepts the graph "
+              "does not know and concepts whose prerequisites no finished episode teaches."),
+    StageSpec("research", "analysis", ["evaluation"], True,
+              "Read the paper properly: method, results, limitations, and what you tried yourself.",
+              "Write `analysis.json`. Separate what the paper claims from what you reproduced; "
+              "record every reproduction with an id and a status so claims can point at it."),
+    StageSpec("verify", "claims", ["analysis"], True,
+              "Build the claims ledger every on-screen number must trace to.",
+              "Write `claims.json`. Every claim needs a provenance class and a locator "
+              "(section, table, figure, page). Claims classed `reproduced` or "
+              "`original_experiment` must name a reproduction that exists in the analysis."),
+    StageSpec("story", "script", ["claims"], True,
+              "Write the spoken script, scene by scene.",
+              "Write `script.json`. Each scene states the idea the viewer leaves with, its "
+              "narration, and the claim ids it asserts. Explain, do not summarise."),
+    StageSpec("storyboard", "storyboard", ["script"], False,
+              "Turn the script into timed scenes and visual intent.",
+              "Run `r2v storyboard build` for a first cut, then edit durations, visual kinds "
+              "and content by hand. Every scene must earn its place."),
+    StageSpec("scenes", "scenes", ["storyboard", "script"], False,
+              "Build scene/1 specifications and choose an engine for each.",
+              "Run `r2v scenes build`. Refusals are recorded per engine so you can see why a "
+              "scene went where it did."),
+    StageSpec("render", "timeline", ["scenes"], False,
+              "Render every scene and composite it onto the channel ground.",
+              "Run `r2v render`."),
+    StageSpec("narrate", "narration", ["script"], False,
+              "Produce one audio file per scene and measure it.",
+              "Run `r2v narrate --provider silent` (or a real provider)."),
+    StageSpec("assemble", "timeline", ["render", "narrate"], False,
+              "Place clips on the narration timeline and master the result.",
+              "Run `r2v assemble`."),
+    StageSpec("qa", "qa-report", ["assemble", "scenes", "script", "claims"], False,
+              "Check the assembled episode and report numbers.",
+              "Run `r2v qa`."),
+    StageSpec("publish", "publish", ["qa"], False,
+              "Prepare the publishing kit. It never uploads.",
+              "Run `r2v publish-prep`."),
+]
+
+STAGE_BY_NAME = {stage.name: stage for stage in STAGES}
+COGNITIVE = {stage.name for stage in STAGES if stage.cognitive}
+
+
+def schemas_dir() -> Path:
+    return Path(__file__).resolve().parents[2] / "schemas"
+
+
+def open_store(project: Project) -> ArtifactStore:
+    return ArtifactStore(project, schemas_dir())
+
+
+def require(store: ArtifactStore, name: str, stage: str) -> dict:
+    if not store.exists(name):
+        raise StageError(
+            f"stage {stage!r} needs the {name!r} artifact, which does not exist yet. "
+            f"Run the stage that produces it, or `r2v stage prepare <stage>` to see what it expects."
+        )
+    return store.read(name)
+
+
+def prepare(project: Project, store: ArtifactStore, stage_name: str, config: Config) -> dict:
+    stage = STAGE_BY_NAME.get(stage_name)
+    if stage is None:
+        raise StageError(f"unknown stage {stage_name!r}; known: {[s.name for s in STAGES]}")
+    if not stage.cognitive:
+        raise StageError(
+            f"{stage_name!r} is deterministic: run it with `r2v {stage_name}`. "
+            f"Only {sorted(COGNITIVE)} take a prompt packet."
+        )
+    out_dir = project.stage_dir(stage_name)
+    inputs = {}
+    for name in stage.needs:
+        if store.exists(name):
+            inputs[name] = store.read(name)
+    prompt = _prompt(stage, inputs, config, store)
+    provider = _provider(config)
+    result = provider.complete(prompt, store.schema(stage.artifact), out_dir)
+    return {"stage": stage_name, "artifact": stage.artifact, "inputs": list(inputs),
+            **result}
+
+
+def _prompt(stage: StageSpec, inputs: dict, config: Config, store: ArtifactStore) -> str:
+    identity = config.identity
+    lines = [
+        f"# Stage: {stage.name}",
+        "",
+        stage.summary,
+        "",
+        "## What to do",
+        "",
+        stage.instructions,
+        "",
+        f"## Output",
+        "",
+        f"Write one JSON object that satisfies `schemas/{stage.artifact}.schema.json`.",
+        "Submit it with:",
+        "",
+        f"    r2v stage submit {stage.name} <file.json>",
+        "",
+        "The artifact is validated on submission; a schema violation is refused with the",
+        "exact path and rule that failed.",
+        "",
+        "## Channel",
+        "",
+        f"- channel: {config.channel}",
+        f"- target runtime: {config.get('story.target_minutes')} minutes",
+        f"- ground {identity['ground']}, ink {identity['ink']}, accent {identity['accent']}",
+        f"- scene limits: {config.get('direction.min_scene_s')}s to "
+        f"{config.get('direction.max_scene_s')}s",
+        "",
+        "## Inputs",
+        "",
+    ]
+    if not inputs:
+        lines.append("_No upstream artifacts; this stage starts from the request._")
+    for name, data in inputs.items():
+        lines.append(f"### {name}")
+        lines.append("```json")
+        lines.append(json.dumps(data, indent=2)[:12000])
+        lines.append("```")
+        lines.append("")
+    return "\n".join(lines)
+
+
+def submit(project: Project, store: ArtifactStore, stage_name: str, path: str | Path) -> Path:
+    stage = STAGE_BY_NAME.get(stage_name)
+    if stage is None:
+        raise StageError(f"unknown stage {stage_name!r}")
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    if isinstance(data, dict) and "data" in data and "schema" in data:
+        data = data["data"]  # accept an artifact envelope as well as bare data
+    written = store.write(stage.artifact, data, producer=f"stage:{stage_name}")
+    project.mark(stage_name, "done", f"submitted {Path(path).name}")
+    return written
+
+
+def _provider(config: Config):
+    from .providers.model import build_provider
+    return build_provider("manual", config)
+
+
+def status(project: Project, store: ArtifactStore) -> list[dict]:
+    rows = []
+    for stage in STAGES:
+        rows.append({
+            "stage": stage.name,
+            "artifact": stage.artifact,
+            "present": store.exists(stage.artifact),
+            "cognitive": stage.cognitive,
+            "state": project.stage_state(stage.name),
+            "summary": stage.summary,
+        })
+    return rows

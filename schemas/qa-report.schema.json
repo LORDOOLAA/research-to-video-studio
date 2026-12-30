@@ -1,0 +1,128 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "qa-report",
+  "description": "Structured quality report. A successful render is not a pass; this file is what a pass looks like.",
+  "type": "object",
+  "required": [
+    "verdict",
+    "checks"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "episode": {
+      "type": "string"
+    },
+    "generated_at": {
+      "type": "string"
+    },
+    "verdict": {
+      "type": "string",
+      "enum": [
+        "pass",
+        "fail",
+        "pass_with_skips"
+      ]
+    },
+    "worst_offset_ms": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "checks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "status"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pass",
+              "fail",
+              "skip"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "metric": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "limit": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "unit": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "failures": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "skips": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "sync": {
+      "type": "object",
+      "description": "Both synchronisation answers: structural (always) and acoustic (when narration carries signal).",
+      "properties": {
+        "structural": {
+          "type": "object",
+          "properties": {
+            "worst_ms": {
+              "type": "number"
+            },
+            "per_scene": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "acoustic": {
+          "type": "object",
+          "properties": {
+            "worst_ms": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "skipped": {
+              "type": "string"
+            },
+            "per_scene": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

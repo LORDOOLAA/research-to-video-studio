@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "curriculum",
+  "description": "The concept graph for one channel: what each concept needs, and which episode introduced it.",
+  "type": "object",
+  "required": ["channel", "concepts"],
+  "additionalProperties": false,
+  "properties": {
+    "channel": {"type": "string"},
+    "concepts": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["prereq"],
+        "additionalProperties": false,
+        "properties": {
+          "prereq": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+          "season": {"type": "integer", "minimum": 1},
+          "difficulty": {"type": "integer", "minimum": 1, "maximum": 5},
+          "summary": {"type": "string"},
+          "introduced_by": {"type": ["string", "null"]}
+        }
+      }
+    },
+    "episodes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["episode", "concepts_introduced"],
+        "additionalProperties": false,
+        "properties": {
+          "episode": {"type": "string"},
+          "season": {"type": "integer", "minimum": 1},
+          "number": {"type": "integer", "minimum": 1},
+          "concepts_introduced": {"type": "array", "items": {"type": "string"}},
+          "status": {"type": "string", "enum": ["planned", "produced", "published"]}
+        }
+      }
+    }
+  }
+}

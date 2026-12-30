@@ -1,0 +1,51 @@
+{
+  "$schema": "./channel.schema.json",
+  "channel": "example",
+  "identity": {
+    "name": "Example",
+    "ground": "#0E1116",
+    "surface": "#161B22",
+    "ink": "#EDEFF2",
+    "ink_dim": "#9AA4B2",
+    "accent": "#5BC8AF",
+    "accent_warm": "#E8A33D",
+    "accent_cool": "#6C8CD5",
+    "signal": "#D96C6C",
+    "grid": "#2A313B",
+    "fonts": {
+      "display": "DejaVu Sans",
+      "body": "DejaVu Sans",
+      "mono": "DejaVu Sans Mono"
+    },
+    "type_scale": [16, 20, 24, 32, 44, 64],
+    "safe_area": 0.05
+  },
+  "video": {"width": 1920, "height": 1080, "fps": 30, "crf": 20, "preset": "veryfast"},
+  "audio": {
+    "provider": "silent",
+    "sample_rate": 24000,
+    "target_lufs": -16,
+    "max_offset_ms": 120,
+    "pause_after_s": 0.5,
+    "words_per_second": 2.4
+  },
+  "engines": {
+    "allow": ["svg", "manim", "seecode", "anima", "anatomy", "factory", "teardown", "mock"],
+    "deny": [],
+    "preferences": {"svg": 1.0, "manim": 1.0, "seecode": 0.9, "anima": 0.9, "anatomy": 0.8, "factory": 0.7, "teardown": 0.7},
+    "allow_noncommercial": false,
+    "reuse_penalty": 0.35,
+    "roots": {}
+  },
+  "direction": {"min_scene_s": 4.0, "max_scene_s": 45.0, "min_font_px": 24, "allow_transparency": true},
+  "story": {"target_minutes": 1.6, "runtime_tolerance_minutes": 1.0},
+  "qa": {
+    "min_motion_fraction": 0.35,
+    "max_offset_ms": 120,
+    "background_share": 0.97,
+    "background_delta": 4,
+    "require_claim_traceability": true,
+    "require_every_scene_rendered": true
+  },
+  "publish": {"target": "dry_run", "max_title_chars": 100, "max_description_chars": 5000, "min_chapters": 3, "min_chapter_s": 5}
+}

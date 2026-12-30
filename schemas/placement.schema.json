@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "placement",
+  "description": "Where a paper's concepts sit in the curriculum, and what an earlier episode must have taught first.",
+  "type": "object",
+  "required": ["paper_id", "concepts_introduced", "prerequisites_met_by", "blocked"],
+  "additionalProperties": false,
+  "properties": {
+    "paper_id": {"type": "string"},
+    "episode": {"type": ["string", "null"]},
+    "season": {"type": ["integer", "null"]},
+    "concepts_introduced": {"type": "array", "items": {"type": "string"}},
+    "prerequisites_met_by": {"type": "object", "additionalProperties": {"type": "string"}},
+    "blocked": {"type": "array", "items": {"type": "string"}},
+    "difficulty": {"type": ["integer", "null"], "minimum": 1, "maximum": 5},
+    "notes": {"type": "string"}
+  }
+}

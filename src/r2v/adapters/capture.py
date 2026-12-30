@@ -1,0 +1,47 @@
+"""The shared capture step, in Python.
+
+Every browser-based engine ends here: a page plus a frame count becomes a folder
+of PNGs with alpha. The Node driver does the work; this wrapper is the only place
+that knows its flags, so an adapter never builds a command line by hand.
+"""
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+
+from ..core.media import MediaError, run
+
+CAPTURE = Path(__file__).resolve().parents[3] / "tools" / "capture_frames.mjs"
+
+
+def capture_page(page: str | Path, out_dir: str | Path, frames: int, fps: int,
+                 width: int, height: int, alpha: bool = True, seek: bool = True,
+                 clean: bool = False, select: str = "", trim: float = 0.0,
+                 ground: str = "#000000", chrome: str | None = None,
+                 settle_ms: int = 1200) -> dict:
+    if not shutil.which("node"):
+        raise MediaError("node is required for the capture step")
+    if not CAPTURE.exists():
+        raise MediaError(f"capture driver is missing: {CAPTURE}")
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    cmd = ["node", str(CAPTURE), str(page), str(out_dir),
+           "--frames", str(frames), "--fps", str(fps),
+           "--width", str(width), "--height", str(height),
+           "--alpha", "1" if alpha else "0", "--seek", "1" if seek else "0",
+           "--clean", "1" if clean else "0", "--trim", str(trim),
+           "--ground", ground, "--settle", str(settle_ms)]
+    if select:
+        cmd += ["--select", select]
+    if chrome:
+        cmd += ["--chrome", chrome]
+    proc = run(cmd, timeout=3600, check=False)
+    lines = [line for line in (proc.stdout or "").strip().splitlines() if line.strip()]
+    if proc.returncode != 0 or not lines:
+        detail = (proc.stdout or "") + (proc.stderr or "")
+        raise MediaError(f"capture failed for {page}: {detail[-800:]}")
+    report = json.loads(lines[-1])
+    if not report.get("ok"):
+        raise MediaError(f"capture failed: {report.get('error')}")
+    return report

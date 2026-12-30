@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "claims",
+  "description": "The claims ledger. Every number or factual assertion that reaches a script must exist here with a provenance class and a locator.",
+  "type": "object",
+  "required": ["paper_id", "claims"],
+  "additionalProperties": false,
+  "properties": {
+    "paper_id": {"type": "string"},
+    "claims": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "statement", "provenance", "source_locator"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_.-]{1,40}$"},
+          "statement": {"type": "string", "minLength": 1},
+          "value": {"type": ["string", "number", "null"]},
+          "unit": {"type": "string"},
+          "provenance": {
+            "type": "string",
+            "enum": ["established", "authors_claim", "reproduced", "original_experiment", "interpretation", "hypothesis"]
+          },
+          "source_locator": {"type": "string", "minLength": 1},
+          "reproduction_id": {"type": "string"},
+          "confidence": {"type": "string", "enum": ["high", "medium", "low"]},
+          "notes": {"type": "string"}
+        }
+      }
+    },
+    "verification": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "verified_at": {"type": "string"},
+        "problems": {"type": "array", "items": {"type": "string"}},
+        "by_provenance": {"type": "object", "additionalProperties": {"type": "integer"}}
+      }
+    }
+  }
+}

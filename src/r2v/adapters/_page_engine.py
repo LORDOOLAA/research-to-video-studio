@@ -1,0 +1,99 @@
+"""Shared behaviour for engines that are "a build script plus an HTML page".
+
+Anima, Anatomy, Factory and Teardown all work this way: an agent writes a module
+against their kit, ``node build.mjs`` emits one self-contained page, and the page
+is captured. The differences are the command and the directory, so they live in
+one class and each engine supplies those two facts.
+
+None of these four is installed in this repository's CI. Their commands come from
+the projects' own documentation and the studio's verified invocations, and they
+are marked unverified wherever they appear. ``probe`` refuses honestly rather
+than failing at render time.
+"""
+from __future__ import annotations
+
+import shutil
+from pathlib import Path
+
+from ..core.media import run
+from .base import (Capabilities, EnginePlan, ProbeResult, RenderContext, RenderResult,
+                   scene_content, scene_duration, scene_kind)
+from .capture import capture_page
+
+
+class PageEngineAdapter:
+    """Subclasses set ``id``, ``capabilities``, ``env_var``, ``marker``, ``kinds_ok``."""
+
+    id = "page-engine"
+    capabilities = Capabilities(kinds=(), transparency=False, video_out=False,
+                                deterministic=False, licence="MIT")
+    env_var = ""
+    marker = ""          # a path inside the engine root that must exist
+    build_cmd: tuple[str, ...] = ()
+    page_hint = "index.html"
+
+    def __init__(self, config=None):
+        self.config = config
+        root = config.engine_root(self.id) if config and hasattr(config, "engine_root") else None
+        self.root = Path(root) if root else None
+
+    def probe(self) -> ProbeResult:
+        if not self.root:
+            return ProbeResult.absent(
+                f"{self.id} not found: set {self.env_var} to a checkout of the engine"
+            )
+        if not (self.root / self.marker).exists():
+            return ProbeResult.unusable(f"{self.root} does not look like {self.id} ({self.marker} missing)")
+        if not shutil.which("node"):
+            return ProbeResult.absent("node is not on PATH")
+        return ProbeResult.usable(reason=f"build script at {self.root / self.build_cmd[-1]}")
+
+    def plan(self, scene: dict, identity: dict) -> EnginePlan:
+        kind = scene_kind(scene)
+        if kind not in self.capabilities.kinds:
+            return EnginePlan.refuse(f"kind {kind!r} is outside what this engine draws")
+        if scene_duration(scene) <= 0:
+            return EnginePlan.refuse("scene has no duration")
+        if not scene_content(scene).get("template"):
+            return EnginePlan.refuse(
+                "this engine is driven by a build module; the scene must name one in "
+                "content.template (an example directory or a generated module)"
+            )
+        return EnginePlan(True, "build a page from the template, then capture it")
+
+    def render(self, scene: dict, ctx: RenderContext) -> RenderResult:
+        content = scene_content(scene)
+        template = str(content["template"])
+        workdir = Path(ctx.workdir) / scene["id"]
+        workdir.mkdir(parents=True, exist_ok=True)
+        cmd = [part.format(template=template) for part in self.build_cmd]
+        build = run(cmd, cwd=str(self.root), timeout=1800, check=False)
+        page = self._find_page(workdir)
+        if page is None:
+            raise RuntimeError(
+                f"{self.id} build produced no page for {template}. "
+                f"stdout: {build.stdout[-400:]} stderr: {build.stderr[-400:]}"
+            )
+        duration = scene_duration(scene)
+        frames = max(1, int(round(duration * ctx.fps)))
+        frames_dir = workdir / "frames"
+        report = capture_page(page, frames_dir, frames=frames, fps=ctx.fps,
+                              width=ctx.width, height=ctx.height, alpha=True, seek=False,
+                              clean=True, chrome=ctx.extra.get("chrome"))
+        from .svg import _encode_alpha_video
+        clip = Path(ctx.media_dir) / f"{scene['id']}-{self.id}.mov"
+        _encode_alpha_video(frames_dir, ctx.fps, clip)
+        return RenderResult(
+            scene_id=scene["id"], engine=self.id, clip=str(clip), alpha=True,
+            duration_s=round(report["frames"] / ctx.fps, 3), frames=report["frames"],
+            log=f"built {template}, captured {report['frames']} frames",
+            facts={"template": template, "page": str(page),
+                   "note": "wall-clock capture: these engines own no seek clock"},
+            workdir=str(workdir),
+        )
+
+    def _find_page(self, workdir: Path) -> Path | None:
+        if not self.root:
+            return None
+        candidates = sorted(self.root.rglob(self.page_hint), key=lambda p: p.stat().st_mtime, reverse=True)
+        return candidates[0] if candidates else None

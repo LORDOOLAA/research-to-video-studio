@@ -1,0 +1,67 @@
+{
+  "title": "23 people, even odds",
+  "audience": "a curious adult with no probability background",
+  "thesis": "The birthday problem feels wrong because we count comparisons with ourselves instead of pairs between everyone.",
+  "scenes": [
+    {
+      "id": "s01",
+      "act": 1,
+      "idea": "The answer is far smaller than intuition suggests",
+      "narration": "Ask a room of twenty three people whether two of them share a birthday, and it is more likely than not that they do. Most people guess the number is nearer a hundred and eighty.",
+      "claim_ids": [
+        "b.p23"
+      ],
+      "visual_intent": "a held title card"
+    },
+    {
+      "id": "s02",
+      "act": 1,
+      "idea": "The probability crosses one half at 23 people",
+      "narration": "Here is the curve. Each bar is a group size, and the height is the chance that at least two people in it share a birthday. It climbs steeply, and it crosses one half at twenty three.",
+      "claim_ids": [
+        "b.p23"
+      ],
+      "visual_intent": "the probability curve as bars"
+    },
+    {
+      "id": "s03",
+      "act": 2,
+      "idea": "Counting the opposite is the easy route",
+      "narration": "The clean way in is to count the opposite. The first person can be born on any day. The second must avoid that day, and so on. Multiply the fractions, subtract from one.",
+      "claim_ids": [
+        "b.p23"
+      ],
+      "visual_intent": "the complement product, line by line"
+    },
+    {
+      "id": "s04",
+      "act": 2,
+      "idea": "The comparison is between pairs, not between people",
+      "narration": "The reason it climbs so fast is that we are not comparing each person to the room. Every pair is a comparison, and twenty three people hold two hundred and fifty three pairs.",
+      "claim_ids": [
+        "b.pairs",
+        "b.expected"
+      ],
+      "visual_intent": "people, pairs, chance"
+    },
+    {
+      "id": "s05",
+      "act": 3,
+      "idea": "The result rests on assumptions worth naming",
+      "narration": "Two assumptions are doing quiet work here: that every day is equally likely, and that birthdays are independent. Real rooms break both, slightly, and the answer barely moves.",
+      "claim_ids": [],
+      "visual_intent": "the assumptions, listed"
+    },
+    {
+      "id": "s06",
+      "act": 3,
+      "idea": "The pattern generalises to any pool of equally likely options",
+      "narration": "The same arithmetic applies to any pool of equally likely options. Half odds arrive at about one point one eight times the square root of the pool. Thirty eight people clear a thousand possible values.",
+      "claim_ids": [
+        "b.constant",
+        "b.thousand"
+      ],
+      "visual_intent": "the general rule"
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "paper_id": "demo:birthday-problem",
+  "summary": "A classical probability result: with 23 people the chance of a shared birthday passes one half, because the number of pairs grows quadratically while each pair's chance stays fixed.",
+  "sections": [
+    {
+      "heading": "The complement",
+      "summary": "Counting the probability that nobody shares a birthday is easier than counting the opposite, because the days can be removed one at a time.",
+      "source_locator": "standard derivation"
+    },
+    {
+      "heading": "Why the intuition fails",
+      "summary": "People compare themselves to the others and count 22 comparisons. The question is about every pair, which is 253.",
+      "source_locator": "standard derivation"
+    }
+  ],
+  "method": "Exact rational arithmetic over the complement product, then converted to a float once at the end.",
+  "results": "P(23) = 0.507297; C(23,2) = 253; expected shared pairs = 0.6932.",
+  "limitations": [
+    "Assumes 365 equally likely birthdays, which is false in reality (seasonality, twins, leap days).",
+    "Assumes independence between pairs, which is also false; the exact product does not need that assumption, but the pair-count intuition does."
+  ],
+  "assumptions": [
+    "365 equally likely days",
+    "no twins",
+    "no leap day"
+  ],
+  "open_questions": [],
+  "reproductions": [
+    {
+      "id": "exact-enumeration",
+      "what": "Compute the complement product and the pair counts in exact arithmetic.",
+      "status": "reproduced",
+      "artifact": "examples/birthday-problem/build_demo.py",
+      "notes": "Every number in the episode comes from this run."
+    }
+  ],
+  "sources": [
+    "standard probability result; no paper is required for this demo"
+  ]
+}
