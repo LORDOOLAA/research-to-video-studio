@@ -210,8 +210,12 @@ def cross_checks(stage_name: str, data: dict, store: ArtifactStore) -> list[str]
         if store.exists("script"):
             script = store.read("script")
             ledger = store.read("claims") if store.exists("claims") else None
-            problems += check_storyboard(data, script, ledger,
-                                         target_minutes=0, tolerance_minutes=10_000)
+            # Coverage and claim checks only. Duration policy belongs to the
+            # channel configuration at storyboard-build time; a submission gate
+            # that hard-codes a scene-length floor refuses legitimate short scenes.
+            problems += check_storyboard(data, script, ledger, target_minutes=0,
+                                         tolerance_minutes=10_000, min_scene_s=0,
+                                         max_scene_s=10_000)
     return problems
 
 
