@@ -202,7 +202,10 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
                 f'<rect id="{oid}" x="{float(obj.get("x", 0)):.1f}" '
                 f'y="{float(obj.get("y", 0)):.1f}" width="{float(obj.get("w", 100)):.1f}" '
                 f'height="{float(obj.get("h", 100)):.1f}" rx="{float(obj.get("rx", 0)):.1f}" '
-                f'fill="{obj.get("fill", accent)}" opacity="0"/>')
+                f'fill="{obj.get("fill", accent)}"'
+                + (f' stroke="{obj["stroke"]}" stroke-width="{float(obj.get("width", 2)):.1f}"'
+                   if obj.get("stroke") else "")
+                + ' opacity="0"/>')
         else:
             if obj.get("space") == "screen" and obj.get("backing") is not False:
                 # Legible text needs a ground of its own: the world may be moving
