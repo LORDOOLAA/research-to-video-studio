@@ -1,5 +1,5 @@
 {
-  "spec_version": 1,
+  "spec_version": 2,
   "id": "vector-field",
   "title": "A field of arrows that turns to follow the gradient",
   "world": {
@@ -204,7 +204,7 @@
       "stagger": {
         "from": "0.2",
         "to": "0.9",
-        "stagger_by": "i",
+        "stagger_by": "self",
         "ease": "out"
       },
       "source": "arrow {i}"

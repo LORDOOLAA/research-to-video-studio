@@ -134,6 +134,16 @@
         "count": 1
       },
       "as": "one"
+    },
+    "columns_plateau": {
+      "over": "heights",
+      "as": "col",
+      "where": "col <= plateau"
+    },
+    "columns_climb": {
+      "over": "heights",
+      "as": "col",
+      "where": "col > plateau"
     }
   },
   "objects": [
@@ -185,7 +195,8 @@
       "to_at": "min(duration, cue('a03', 'curve') + 1.2)",
       "stagger": {
         "from": "0.30",
-        "to": "cue('a01', 'most') - 0.2"
+        "to": "cue('a01', 'most') - 0.2",
+        "stagger_by": "self"
       },
       "source": "frontier point {col}"
     },
@@ -203,7 +214,8 @@
       "to_at": "min(duration, cue('a03', 'curve') + 1.2)",
       "stagger": {
         "from": "cue('a02', 'move')",
-        "to": "cue('a03', 'curve') - 0.25"
+        "to": "cue('a03', 'curve') - 0.25",
+        "stagger_by": "self"
       },
       "source": "frontier point {col}"
     },
@@ -224,7 +236,8 @@
       "to_at": "min(duration, cue('a03', 'curve') + 1.2)",
       "stagger": {
         "from": "0.30",
-        "to": "cue('a01', 'most') - 0.2"
+        "to": "cue('a01', 'most') - 0.2",
+        "stagger_by": "self"
       },
       "source": "frontier segment {col}"
     },
@@ -245,14 +258,15 @@
       "to_at": "min(duration, cue('a03', 'curve') + 1.2)",
       "stagger": {
         "from": "cue('a02', 'move')",
-        "to": "cue('a03', 'curve') - 0.25"
+        "to": "cue('a03', 'curve') - 0.25",
+        "stagger_by": "self"
       },
       "source": "frontier segment {col}"
     },
     {
       "id": "count_{col}",
       "kind": "text",
-      "in": "columns",
+      "in": "columns_plateau",
       "x": 1450,
       "y": 1000,
       "size": 76,
@@ -261,11 +275,33 @@
       "space": "screen",
       "stagger": {
         "from": "0.30",
-        "to": "cue('a01', 'most') - 0.2"
+        "to": "cue('a01', 'most') - 0.2",
+        "stagger_by": "self"
       },
       "source": "counter at column {col}",
       "dies_next": "columns",
-      "live_count_of": "cells_lit"
+      "live_count_of": "cells_lit",
+      "run": "counters"
+    },
+    {
+      "id": "count_{col}",
+      "kind": "text",
+      "in": "columns_climb",
+      "x": 1450,
+      "y": 1000,
+      "size": 76,
+      "fill": "palette.ink",
+      "weight": "600",
+      "space": "screen",
+      "stagger": {
+        "from": "cue('a02', 'move')",
+        "to": "cue('a03', 'curve') - 0.25",
+        "stagger_by": "self"
+      },
+      "source": "counter at column {col}",
+      "dies_next": "columns",
+      "live_count_of": "cells_lit",
+      "run": "counters"
     },
     {
       "id": "unit_{col}",
@@ -279,7 +315,8 @@
       "space": "screen",
       "stagger": {
         "from": "0.30",
-        "to": "cue('a01', 'most') - 0.2"
+        "to": "cue('a01', 'most') - 0.2",
+        "stagger_by": "self"
       },
       "source": "counter unit {col}"
     }

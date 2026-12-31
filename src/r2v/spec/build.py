@@ -348,7 +348,17 @@ def expand(spec: dict, narration: dict) -> dict:
         total = len(contexts)
         # A stagger can follow the collection or a group inside it: a column of cells
         # arrives together, so the stagger is over columns, not over cells.
-        by = (template.get("stagger") or {}).get("stagger_by")
+        stagger = template.get("stagger") or {}
+        # A stagger must say what it staggers over. The absent case used to mean "over
+        # the whole collection", which is the same thing as giving every member its own
+        # time by accident - a default that does the wrong thing quietly.
+        if stagger and "stagger_by" not in stagger:
+            raise SpecError(
+                f"{template.get('id', '?')}: a stagger must say stagger_by - name a key "
+                f"(\"col\") or say \"self\" for one step per member")
+        by = stagger.get("stagger_by")
+        if by == "self":
+            by = None
         if by:
             order: list = []
             for context in contexts:
@@ -380,9 +390,10 @@ def expand(spec: dict, narration: dict) -> dict:
     for position, obj in enumerate(objects):
         if obj.pop("_dies_next", None):
             following = [other for other in objects[position + 1:]
-                         if other.get("_collection") == obj.get("_collection")]
+                         if other.get("_run") == obj.get("_run")]
             obj["dies"] = round(following[0]["born"], 3) if following else round(duration, 3)
     for obj in objects:
+        obj.pop("_run", None)
         name = obj.pop("_live_of", None)
         if not name:
             continue
@@ -477,9 +488,11 @@ def _object(template: dict, scope: dict, plan: dict, duration: float) -> dict:
     if template.get("live_count_of"):
         obj["_live_of"] = template["live_count_of"]
     if template.get("dies_next"):
-        # A run of labels that replaces itself: each one dies when the next arrives, so
-        # one is alive at a time. Fourteen overlapping counters is what this prevents.
+        # A run of labels that replaces itself: each one dies when the next in the same
+        # run arrives, so one is alive at a time - even when the run is built from two
+        # collections, which is how a counter follows a schedule split by a cue.
         obj["_dies_next"] = template["dies_next"]
+        obj["_run"] = template.get("run") or template.get("in")
     source = template.get("source") or obj["id"]
     obj["source"] = _interpolate(source, scope)
     obj["source_sha256"] = source_hash(obj["source"])

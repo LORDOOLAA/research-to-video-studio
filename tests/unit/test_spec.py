@@ -142,16 +142,25 @@ class ScheduleTests(unittest.TestCase):
                                       {"word": "three", "start_s": 2.0, "end_s": 3.0}]}]}
 
     def test_linear_stagger_spreads_evenly(self):
-        act = expand(self._spec({"from": "0", "to": "2"}), self._narration())
+        act = expand(self._spec({"from": "0", "to": "2", "stagger_by": "self"}), self._narration())
         self.assertEqual([o["born"] for o in act["objects"]], [0.0, 1.0, 2.0])
 
     def test_ease_in_holds_the_end_back(self):
-        act = expand(self._spec({"from": "0", "to": "2", "ease": "in"}), self._narration())
+        act = expand(self._spec({"from": "0", "to": "2", "ease": "in", "stagger_by": "self"}),
+                     self._narration())
         self.assertLess(act["objects"][1]["born"], 1.0)
 
     def test_an_unknown_ease_refuses(self):
         with self.assertRaises(SpecError):
-            expand(self._spec({"from": "0", "to": "2", "ease": "wobble"}), self._narration())
+            expand(self._spec({"from": "0", "to": "2", "ease": "wobble", "stagger_by": "self"}),
+                   self._narration())
+
+    def test_a_stagger_with_no_stagger_by_refuses(self):
+        # The absent case is an error, not a default: "over the whole collection" is how
+        # a group silently gets one time each when it meant to arrive together.
+        with self.assertRaises(SpecError) as caught:
+            expand(self._spec({"from": "0", "to": "2"}), self._narration())
+        self.assertIn("stagger_by", str(caught.exception))
 
 
 class BehaviourTests(unittest.TestCase):

@@ -2555,7 +2555,8 @@
    "to_at": 18.624,
    "stagger": {
     "from": "0.30",
-    "to": "cue('a01', 'most') - 0.2"
+    "to": "cue('a01', 'most') - 0.2",
+    "stagger_by": "self"
    },
    "born": 0.3,
    "source": "frontier point 0",
@@ -2575,7 +2576,8 @@
    "to_at": 18.624,
    "stagger": {
     "from": "0.30",
-    "to": "cue('a01', 'most') - 0.2"
+    "to": "cue('a01', 'most') - 0.2",
+    "stagger_by": "self"
    },
    "born": 1.336,
    "source": "frontier point 1",
@@ -2595,7 +2597,8 @@
    "to_at": 18.624,
    "stagger": {
     "from": "0.30",
-    "to": "cue('a01', 'most') - 0.2"
+    "to": "cue('a01', 'most') - 0.2",
+    "stagger_by": "self"
    },
    "born": 2.372,
    "source": "frontier point 2",
@@ -2615,7 +2618,8 @@
    "to_at": 18.624,
    "stagger": {
     "from": "0.30",
-    "to": "cue('a01', 'most') - 0.2"
+    "to": "cue('a01', 'most') - 0.2",
+    "stagger_by": "self"
    },
    "born": 3.408,
    "source": "frontier point 3",
@@ -2635,7 +2639,8 @@
    "to_at": 18.624,
    "stagger": {
     "from": "0.30",
-    "to": "cue('a01', 'most') - 0.2"
+    "to": "cue('a01', 'most') - 0.2",
+    "stagger_by": "self"
    },
    "born": 4.444,
    "source": "frontier point 4",
@@ -2655,7 +2660,8 @@
    "to_at": 18.624,
    "stagger": {
     "from": "cue('a02', 'move')",
-    "to": "cue('a03', 'curve') - 0.25"
+    "to": "cue('a03', 'curve') - 0.25",
+    "stagger_by": "self"
    },
    "born": 11.063,
    "source": "frontier point 5",
@@ -2675,7 +2681,8 @@
    "to_at": 18.624,
    "stagger": {
     "from": "cue('a02', 'move')",
-    "to": "cue('a03', 'curve') - 0.25"
+    "to": "cue('a03', 'curve') - 0.25",
+    "stagger_by": "self"
    },
    "born": 11.827,
    "source": "frontier point 6",
@@ -2695,7 +2702,8 @@
    "to_at": 18.624,
    "stagger": {
     "from": "cue('a02', 'move')",
-    "to": "cue('a03', 'curve') - 0.25"
+    "to": "cue('a03', 'curve') - 0.25",
+    "stagger_by": "self"
    },
    "born": 12.591,
    "source": "frontier point 7",
@@ -2715,7 +2723,8 @@
    "to_at": 18.624,
    "stagger": {
     "from": "cue('a02', 'move')",
-    "to": "cue('a03', 'curve') - 0.25"
+    "to": "cue('a03', 'curve') - 0.25",
+    "stagger_by": "self"
    },
    "born": 13.355,
    "source": "frontier point 8",
@@ -2735,7 +2744,8 @@
    "to_at": 18.624,
    "stagger": {
     "from": "cue('a02', 'move')",
-    "to": "cue('a03', 'curve') - 0.25"
+    "to": "cue('a03', 'curve') - 0.25",
+    "stagger_by": "self"
    },
    "born": 14.119,
    "source": "frontier point 9",
@@ -2755,7 +2765,8 @@
    "to_at": 18.624,
    "stagger": {
     "from": "cue('a02', 'move')",
-    "to": "cue('a03', 'curve') - 0.25"
+    "to": "cue('a03', 'curve') - 0.25",
+    "stagger_by": "self"
    },
    "born": 14.882,
    "source": "frontier point 10",
@@ -2775,7 +2786,8 @@
    "to_at": 18.624,
    "stagger": {
     "from": "cue('a02', 'move')",
-    "to": "cue('a03', 'curve') - 0.25"
+    "to": "cue('a03', 'curve') - 0.25",
+    "stagger_by": "self"
    },
    "born": 15.646,
    "source": "frontier point 11",
@@ -2795,7 +2807,8 @@
    "to_at": 18.624,
    "stagger": {
     "from": "cue('a02', 'move')",
-    "to": "cue('a03', 'curve') - 0.25"
+    "to": "cue('a03', 'curve') - 0.25",
+    "stagger_by": "self"
    },
    "born": 16.41,
    "source": "frontier point 12",
@@ -2815,7 +2828,8 @@
    "to_at": 18.624,
    "stagger": {
     "from": "cue('a02', 'move')",
-    "to": "cue('a03', 'curve') - 0.25"
+    "to": "cue('a03', 'curve') - 0.25",
+    "stagger_by": "self"
    },
    "born": 17.174,
    "source": "frontier point 13",
@@ -2838,7 +2852,8 @@
    "to_at": 18.624,
    "stagger": {
     "from": "0.30",
-    "to": "cue('a01', 'most') - 0.2"
+    "to": "cue('a01', 'most') - 0.2",
+    "stagger_by": "self"
    },
    "born": 0.3,
    "source": "frontier segment 1",
@@ -2861,7 +2876,8 @@
    "to_at": 18.624,
    "stagger": {
     "from": "0.30",
-    "to": "cue('a01', 'most') - 0.2"
+    "to": "cue('a01', 'most') - 0.2",
+    "stagger_by": "self"
    },
    "born": 1.681,
    "source": "frontier segment 2",
@@ -2884,7 +2900,8 @@
    "to_at": 18.624,
    "stagger": {
     "from": "0.30",
-    "to": "cue('a01', 'most') - 0.2"
+    "to": "cue('a01', 'most') - 0.2",
+    "stagger_by": "self"
    },
    "born": 3.063,
    "source": "frontier segment 3",
@@ -2907,7 +2924,8 @@
    "to_at": 18.624,
    "stagger": {
     "from": "0.30",
-    "to": "cue('a01', 'most') - 0.2"
+    "to": "cue('a01', 'most') - 0.2",
+    "stagger_by": "self"
    },
    "born": 4.444,
    "source": "frontier segment 4",
@@ -2930,7 +2948,8 @@
    "to_at": 18.624,
    "stagger": {
     "from": "cue('a02', 'move')",
-    "to": "cue('a03', 'curve') - 0.25"
+    "to": "cue('a03', 'curve') - 0.25",
+    "stagger_by": "self"
    },
    "born": 11.063,
    "source": "frontier segment 5",
@@ -2953,7 +2972,8 @@
    "to_at": 18.624,
    "stagger": {
     "from": "cue('a02', 'move')",
-    "to": "cue('a03', 'curve') - 0.25"
+    "to": "cue('a03', 'curve') - 0.25",
+    "stagger_by": "self"
    },
    "born": 11.827,
    "source": "frontier segment 6",
@@ -2976,7 +2996,8 @@
    "to_at": 18.624,
    "stagger": {
     "from": "cue('a02', 'move')",
-    "to": "cue('a03', 'curve') - 0.25"
+    "to": "cue('a03', 'curve') - 0.25",
+    "stagger_by": "self"
    },
    "born": 12.591,
    "source": "frontier segment 7",
@@ -2999,7 +3020,8 @@
    "to_at": 18.624,
    "stagger": {
     "from": "cue('a02', 'move')",
-    "to": "cue('a03', 'curve') - 0.25"
+    "to": "cue('a03', 'curve') - 0.25",
+    "stagger_by": "self"
    },
    "born": 13.355,
    "source": "frontier segment 8",
@@ -3022,7 +3044,8 @@
    "to_at": 18.624,
    "stagger": {
     "from": "cue('a02', 'move')",
-    "to": "cue('a03', 'curve') - 0.25"
+    "to": "cue('a03', 'curve') - 0.25",
+    "stagger_by": "self"
    },
    "born": 14.119,
    "source": "frontier segment 9",
@@ -3045,7 +3068,8 @@
    "to_at": 18.624,
    "stagger": {
     "from": "cue('a02', 'move')",
-    "to": "cue('a03', 'curve') - 0.25"
+    "to": "cue('a03', 'curve') - 0.25",
+    "stagger_by": "self"
    },
    "born": 14.882,
    "source": "frontier segment 10",
@@ -3068,7 +3092,8 @@
    "to_at": 18.624,
    "stagger": {
     "from": "cue('a02', 'move')",
-    "to": "cue('a03', 'curve') - 0.25"
+    "to": "cue('a03', 'curve') - 0.25",
+    "stagger_by": "self"
    },
    "born": 15.646,
    "source": "frontier segment 11",
@@ -3091,7 +3116,8 @@
    "to_at": 18.624,
    "stagger": {
     "from": "cue('a02', 'move')",
-    "to": "cue('a03', 'curve') - 0.25"
+    "to": "cue('a03', 'curve') - 0.25",
+    "stagger_by": "self"
    },
    "born": 16.41,
    "source": "frontier segment 12",
@@ -3114,7 +3140,8 @@
    "to_at": 18.624,
    "stagger": {
     "from": "cue('a02', 'move')",
-    "to": "cue('a03', 'curve') - 0.25"
+    "to": "cue('a03', 'curve') - 0.25",
+    "stagger_by": "self"
    },
    "born": 17.174,
    "source": "frontier segment 13",
@@ -3132,14 +3159,16 @@
    "space": "screen",
    "stagger": {
     "from": "0.30",
-    "to": "cue('a01', 'most') - 0.2"
+    "to": "cue('a01', 'most') - 0.2",
+    "stagger_by": "self"
    },
    "dies_next": null,
+   "run": "counters",
    "born": 0.3,
    "source": "counter at column 0",
    "source_sha256": "40f7f442b3eb178d13d87b259a9e21f630c6efe449429563153fe41025044696",
-   "_collection": "columns",
-   "dies": 0.619,
+   "_collection": "columns_plateau",
+   "dies": 1.336,
    "text": "6"
   },
   {
@@ -3153,15 +3182,17 @@
    "space": "screen",
    "stagger": {
     "from": "0.30",
-    "to": "cue('a01', 'most') - 0.2"
+    "to": "cue('a01', 'most') - 0.2",
+    "stagger_by": "self"
    },
    "dies_next": null,
-   "born": 0.619,
+   "run": "counters",
+   "born": 1.336,
    "source": "counter at column 1",
    "source_sha256": "8cd10424d9876aba834702b7eb4c9570d24dbf185c78e8863fbd1d37ab0b15bb",
-   "_collection": "columns",
-   "dies": 0.938,
-   "text": "6"
+   "_collection": "columns_plateau",
+   "dies": 2.372,
+   "text": "12"
   },
   {
    "id": "count_2",
@@ -3174,15 +3205,17 @@
    "space": "screen",
    "stagger": {
     "from": "0.30",
-    "to": "cue('a01', 'most') - 0.2"
+    "to": "cue('a01', 'most') - 0.2",
+    "stagger_by": "self"
    },
    "dies_next": null,
-   "born": 0.938,
+   "run": "counters",
+   "born": 2.372,
    "source": "counter at column 2",
    "source_sha256": "a79f9150655b055986146088ad9bacff92d1378b05bb914e564de5cc5097407f",
-   "_collection": "columns",
-   "dies": 1.256,
-   "text": "6"
+   "_collection": "columns_plateau",
+   "dies": 3.408,
+   "text": "18"
   },
   {
    "id": "count_3",
@@ -3195,15 +3228,17 @@
    "space": "screen",
    "stagger": {
     "from": "0.30",
-    "to": "cue('a01', 'most') - 0.2"
+    "to": "cue('a01', 'most') - 0.2",
+    "stagger_by": "self"
    },
    "dies_next": null,
-   "born": 1.256,
+   "run": "counters",
+   "born": 3.408,
    "source": "counter at column 3",
    "source_sha256": "d27c2d151bf900328436f7fd571c5825d5a7009d7c1ba2c70d7c01d41e3d7957",
-   "_collection": "columns",
-   "dies": 1.575,
-   "text": "6"
+   "_collection": "columns_plateau",
+   "dies": 4.444,
+   "text": "24"
   },
   {
    "id": "count_4",
@@ -3216,15 +3251,17 @@
    "space": "screen",
    "stagger": {
     "from": "0.30",
-    "to": "cue('a01', 'most') - 0.2"
+    "to": "cue('a01', 'most') - 0.2",
+    "stagger_by": "self"
    },
    "dies_next": null,
-   "born": 1.575,
+   "run": "counters",
+   "born": 4.444,
    "source": "counter at column 4",
    "source_sha256": "4186d50c0ac8e0159adb3dbf05e3cb80e8fdbf0cc5c5a3da0e16483d99284382",
-   "_collection": "columns",
-   "dies": 1.894,
-   "text": "12"
+   "_collection": "columns_plateau",
+   "dies": 11.063,
+   "text": "30"
   },
   {
    "id": "count_5",
@@ -3236,16 +3273,18 @@
    "weight": "600",
    "space": "screen",
    "stagger": {
-    "from": "0.30",
-    "to": "cue('a01', 'most') - 0.2"
+    "from": "cue('a02', 'move')",
+    "to": "cue('a03', 'curve') - 0.25",
+    "stagger_by": "self"
    },
    "dies_next": null,
-   "born": 1.894,
+   "run": "counters",
+   "born": 11.063,
    "source": "counter at column 5",
    "source_sha256": "be86751d29fa0d3d9e8143b2110e980a83fdbc188644147ab455d5419c9ed729",
-   "_collection": "columns",
-   "dies": 2.213,
-   "text": "12"
+   "_collection": "columns_climb",
+   "dies": 11.827,
+   "text": "37"
   },
   {
    "id": "count_6",
@@ -3257,16 +3296,18 @@
    "weight": "600",
    "space": "screen",
    "stagger": {
-    "from": "0.30",
-    "to": "cue('a01', 'most') - 0.2"
+    "from": "cue('a02', 'move')",
+    "to": "cue('a03', 'curve') - 0.25",
+    "stagger_by": "self"
    },
    "dies_next": null,
-   "born": 2.213,
+   "run": "counters",
+   "born": 11.827,
    "source": "counter at column 6",
    "source_sha256": "ed389ae86c1cdc148d00bc626746de88f51592e332e6ff9cc40b9f365456fdc1",
-   "_collection": "columns",
-   "dies": 2.531,
-   "text": "12"
+   "_collection": "columns_climb",
+   "dies": 12.591,
+   "text": "45"
   },
   {
    "id": "count_7",
@@ -3278,16 +3319,18 @@
    "weight": "600",
    "space": "screen",
    "stagger": {
-    "from": "0.30",
-    "to": "cue('a01', 'most') - 0.2"
+    "from": "cue('a02', 'move')",
+    "to": "cue('a03', 'curve') - 0.25",
+    "stagger_by": "self"
    },
    "dies_next": null,
-   "born": 2.531,
+   "run": "counters",
+   "born": 12.591,
    "source": "counter at column 7",
    "source_sha256": "d80d4bb611bf8e22712c2b0505d8b319e5b30167898989cceeaa85203cd7996d",
-   "_collection": "columns",
-   "dies": 2.85,
-   "text": "18"
+   "_collection": "columns_climb",
+   "dies": 13.355,
+   "text": "54"
   },
   {
    "id": "count_8",
@@ -3299,16 +3342,18 @@
    "weight": "600",
    "space": "screen",
    "stagger": {
-    "from": "0.30",
-    "to": "cue('a01', 'most') - 0.2"
+    "from": "cue('a02', 'move')",
+    "to": "cue('a03', 'curve') - 0.25",
+    "stagger_by": "self"
    },
    "dies_next": null,
-   "born": 2.85,
+   "run": "counters",
+   "born": 13.355,
    "source": "counter at column 8",
    "source_sha256": "65565700c108084685407cb1d82ae0ae9f2e5157f629260aafa20d4f6843c9af",
-   "_collection": "columns",
-   "dies": 3.169,
-   "text": "18"
+   "_collection": "columns_climb",
+   "dies": 14.119,
+   "text": "64"
   },
   {
    "id": "count_9",
@@ -3320,16 +3365,18 @@
    "weight": "600",
    "space": "screen",
    "stagger": {
-    "from": "0.30",
-    "to": "cue('a01', 'most') - 0.2"
+    "from": "cue('a02', 'move')",
+    "to": "cue('a03', 'curve') - 0.25",
+    "stagger_by": "self"
    },
    "dies_next": null,
-   "born": 3.169,
+   "run": "counters",
+   "born": 14.119,
    "source": "counter at column 9",
    "source_sha256": "4ceeb104776e6676a0c3c766ef8b7e19c0b69b8366d7386bf0c292419994fc6b",
-   "_collection": "columns",
-   "dies": 3.488,
-   "text": "18"
+   "_collection": "columns_climb",
+   "dies": 14.882,
+   "text": "75"
   },
   {
    "id": "count_10",
@@ -3341,16 +3388,18 @@
    "weight": "600",
    "space": "screen",
    "stagger": {
-    "from": "0.30",
-    "to": "cue('a01', 'most') - 0.2"
+    "from": "cue('a02', 'move')",
+    "to": "cue('a03', 'curve') - 0.25",
+    "stagger_by": "self"
    },
    "dies_next": null,
-   "born": 3.488,
+   "run": "counters",
+   "born": 14.882,
    "source": "counter at column 10",
    "source_sha256": "47e3ec968ffa59d79841043d3507fc878118857f5c4ae0a80035d0705daaf101",
-   "_collection": "columns",
-   "dies": 3.806,
-   "text": "24"
+   "_collection": "columns_climb",
+   "dies": 15.646,
+   "text": "86"
   },
   {
    "id": "count_11",
@@ -3362,16 +3411,18 @@
    "weight": "600",
    "space": "screen",
    "stagger": {
-    "from": "0.30",
-    "to": "cue('a01', 'most') - 0.2"
+    "from": "cue('a02', 'move')",
+    "to": "cue('a03', 'curve') - 0.25",
+    "stagger_by": "self"
    },
    "dies_next": null,
-   "born": 3.806,
+   "run": "counters",
+   "born": 15.646,
    "source": "counter at column 11",
    "source_sha256": "c9b98b13d47493d011cdb88639a72c93c5f35eb1f3085284049a5be337f3e344",
-   "_collection": "columns",
-   "dies": 4.125,
-   "text": "24"
+   "_collection": "columns_climb",
+   "dies": 16.41,
+   "text": "98"
   },
   {
    "id": "count_12",
@@ -3383,16 +3434,18 @@
    "weight": "600",
    "space": "screen",
    "stagger": {
-    "from": "0.30",
-    "to": "cue('a01', 'most') - 0.2"
+    "from": "cue('a02', 'move')",
+    "to": "cue('a03', 'curve') - 0.25",
+    "stagger_by": "self"
    },
    "dies_next": null,
-   "born": 4.125,
+   "run": "counters",
+   "born": 16.41,
    "source": "counter at column 12",
    "source_sha256": "8c5cf490b7d7a8bbdd80b64af9e8a359c02a0c19cd21c910beb951a5f6abc22d",
-   "_collection": "columns",
-   "dies": 4.444,
-   "text": "24"
+   "_collection": "columns_climb",
+   "dies": 17.174,
+   "text": "110"
   },
   {
    "id": "count_13",
@@ -3404,16 +3457,18 @@
    "weight": "600",
    "space": "screen",
    "stagger": {
-    "from": "0.30",
-    "to": "cue('a01', 'most') - 0.2"
+    "from": "cue('a02', 'move')",
+    "to": "cue('a03', 'curve') - 0.25",
+    "stagger_by": "self"
    },
    "dies_next": null,
-   "born": 4.444,
+   "run": "counters",
+   "born": 17.174,
    "source": "counter at column 13",
    "source_sha256": "8c6d8124efb60e3306aa399558f3fcc39893c198de02ba15589dea1695db0382",
-   "_collection": "columns",
+   "_collection": "columns_climb",
    "dies": 19.833,
-   "text": "30"
+   "text": "122"
   },
   {
    "id": "unit_{col}",
@@ -3426,7 +3481,8 @@
    "space": "screen",
    "stagger": {
     "from": "0.30",
-    "to": "cue('a01', 'most') - 0.2"
+    "to": "cue('a01', 'most') - 0.2",
+    "stagger_by": "self"
    },
    "born": 0.3,
    "source": "counter unit {col}",
