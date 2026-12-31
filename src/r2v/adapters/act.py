@@ -12,6 +12,13 @@ deck however good each slide was. An act is the unit instead:
   arrives attached to the thing it names instead of sitting on a blank field;
 * transitions are transformations. Because objects outlive scenes, what changes
   between two scenes is a property of an object, not a replacement of the picture.
+* a resolve keeps its ground. When one object resolves into another, the thing it
+  came from stays as the ground: the curve comes down onto the cells it grew from
+  and shares an edge with them. A resolve is a claim about a relationship, and a
+  frame that shows two layers with a gap makes the opposite claim.
+* a summarising mark differs from its body in tone. A traced curve in the same red
+  as the cells it traces is invisible, and coverage, quadrants and object share
+  are all unchanged by a mark that is not there; ``mark_contrast`` refuses it.
 
 Every object carries its source and that source's hash. The page refuses to build if
 a hash does not match, which is the same rule as a stale artifact, enforced where it
@@ -140,6 +147,81 @@ def screen_overlap(act: dict, width: int, height: int, samples: int = 12,
     return problems
 
 
+def _luminance(colour: str) -> float:
+    """Relative luminance of a #RGB or #RRGGBB colour, WCAG form."""
+    text = str(colour or "").strip().lstrip("#")
+    if len(text) == 3:
+        text = "".join(char * 2 for char in text)
+    if len(text) not in (6, 8):
+        raise ActError(f"{colour!r} is not a hex colour")
+    channels = []
+    for index in range(0, 6, 2):
+        value = int(text[index:index + 2], 16) / 255.0
+        channels.append(value / 12.92 if value <= 0.03928 else ((value + 0.055) / 1.055) ** 2.4)
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
+
+
+def contrast_ratio(one: str, other: str) -> float:
+    """WCAG contrast ratio between two colours, 1.0 when they are the same tone."""
+    first, second = _luminance(one), _luminance(other)
+    lighter, darker = max(first, second), min(first, second)
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+def _mark_samples(obj: dict) -> list[tuple[float, float]]:
+    if obj.get("type") == "circle":
+        return [(float(obj.get("x", 0)), float(obj.get("y", 0)))]
+    if obj.get("type") == "line":
+        x1, y1 = float(obj.get("x1", 0)), float(obj.get("y1", 0))
+        x2, y2 = float(obj.get("x2", 0)), float(obj.get("y2", 0))
+        steps = 12
+        return [(x1 + (x2 - x1) * i / steps, y1 + (y2 - y1) * i / steps) for i in range(steps + 1)]
+    return []
+
+
+def mark_contrast(act: dict, min_ratio: float = 3.0, edge: float = 3.0) -> list[str]:
+    """A mark that summarises a body must differ from that body in tone.
+
+    The rule this check exists for: a traced curve drawn in the same red as the
+    cells it traces is invisible in the frame and invisible to every other gate -
+    coverage, quadrants and object share are unchanged by a mark that is not
+    there. Tone is the only thing that separates a summary from its body, so the
+    build refuses a mark whose contrast against any body it sits on (or shares an
+    edge with) falls below ``min_ratio``.
+    """
+    problems: list[str] = []
+    bodies = [obj for obj in act.get("objects", [])
+              if obj.get("type") == "rect" and obj.get("space") != "screen"]
+    marks = [obj for obj in act.get("objects", [])
+             if obj.get("type") in ("line", "circle") and obj.get("space") != "screen"]
+    for mark in marks:
+        tone = mark.get("stroke") if mark.get("type") == "line" else mark.get("fill")
+        if not tone:
+            continue
+        samples = _mark_samples(mark)
+        worst = None
+        for body in bodies:
+            fill = body.get("fill")
+            if not fill:
+                continue
+            bx, by = float(body.get("x", 0)), float(body.get("y", 0))
+            bw, bh = float(body.get("w", 0)), float(body.get("h", 0))
+            touches = any(bx - edge <= x <= bx + bw + edge and by - edge <= y <= by + bh + edge
+                          for x, y in samples)
+            if not touches:
+                continue
+            ratio = contrast_ratio(tone, fill)
+            if worst is None or ratio < worst[0]:
+                worst = (ratio, body.get("id", "?"), fill)
+        if worst is not None and worst[0] < min_ratio:
+            problems.append(
+                f"{mark.get('id', '?')}: {mark.get('type')} in {tone} sits on "
+                f"{worst[1]} in {worst[2]} at {worst[0]:.2f}:1 contrast - a mark that "
+                f"summarises a body must differ from it in tone (needs {min_ratio:.1f}:1)"
+            )
+    return problems
+
+
 def build_act_page(act: dict, identity: dict, width: int, height: int,
                    scale: float = 1.0, strict: bool = True,
                    clock: dict | None = None) -> tuple[str, dict]:
@@ -166,6 +248,10 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
         overlaps = screen_overlap(act, width, height)
         if overlaps:
             raise ActError("the act's screen space is not legible:\n  " + "\n  ".join(overlaps))
+        faint = mark_contrast(act)
+        if faint:
+            raise ActError("the act's marks cannot be told from what they mark:\n  "
+                           + "\n  ".join(faint))
 
     objects = act.get("objects") or []
     duration = float(act.get("duration_s") or 0.0)
@@ -322,7 +408,8 @@ def _escape(text: str) -> str:
 
 def render_act(act: dict, identity: dict, workdir: str | Path, fps: int = 30,
                width: int = 1920, height: int = 1080, chrome: str | None = None,
-               preview: bool = False, clock: dict | None = None) -> dict:
+               preview: bool = False, clock: dict | None = None,
+               chunk: int = 0) -> dict:
     """Capture an act. Preview is a quarter-size, low-rate pass for the edit loop."""
     from .capture import capture_page
 
@@ -339,10 +426,22 @@ def render_act(act: dict, identity: dict, workdir: str | Path, fps: int = 30,
     if preview:
         fps = min(fps, 12)
         frames = max(1, int(round(float(act["duration_s"]) * fps)))
-    report = capture_page(page_path, workdir / "frames", frames=frames, fps=fps,
-                          width=int(width * scale), height=int(height * scale),
-                          alpha=False, seek=True,
-                          ground=identity.get("ground", "#000000"), chrome=chrome)
+    # Capture in chunks when asked: a long act is minutes of Chrome time, and one
+    # run that dies at minute four should not cost the first three.
+    frames_dir = workdir / "frames"
+    if chunk and chunk < frames:
+        report = {"frames": 0}
+        for start in range(0, frames, chunk):
+            part = capture_page(page_path, frames_dir, frames=min(chunk, frames - start),
+                                fps=fps, width=int(width * scale), height=int(height * scale),
+                                alpha=False, seek=True, start=start,
+                                ground=identity.get("ground", "#000000"), chrome=chrome)
+            report["frames"] += int(part.get("frames", 0))
+    else:
+        report = capture_page(page_path, frames_dir, frames=frames, fps=fps,
+                              width=int(width * scale), height=int(height * scale),
+                              alpha=False, seek=True,
+                              ground=identity.get("ground", "#000000"), chrome=chrome)
     return {"page": str(page_path), "frames": report.get("frames", frames), "fps": fps,
             "width": int(width * scale), "height": int(height * scale),
             "preview": preview, **facts}

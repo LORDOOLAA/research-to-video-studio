@@ -23,9 +23,9 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "src"))
 from r2v.adapters.act import source_hash  # noqa: E402
 
 COLS, ROWS = 14, 12
-DURATION = 42.0
-FILL_FROM, FILL_TO = 2.5, 26.0     # the table fills across these seconds
-RESOLVE_AT = 30.0                   # cells fade, the frontier becomes the curve
+DURATION = 30.0
+FILL_FROM, FILL_TO = 2.0, 19.0     # the table fills across these seconds
+RESOLVE_AT = 21.0                   # cells fade, the frontier becomes the curve
 INK, DIM, ACCENT, GROUND = "#1B1B19", "#6B6459", "#C2452D", "#F4F1EA"
 WORLD_W, WORLD_H = 2400, 1500
 GRID_X, GRID_BOTTOM = 300.0, 1240.0
@@ -60,7 +60,7 @@ def build() -> dict:
         x = GRID_X + col * (CELL + GAP) + CELL / 2
         # the traced edge rides just above the cells it summarises, in ink rather
         # than accent: a red line on a red table is not a trajectory, it is a seam
-        y = GRID_BOTTOM - heights[col] * (CELL + GAP) - 12
+        y = GRID_BOTTOM - heights[col] * (CELL + GAP)
         tops.append((x, y))
         when = FILL_FROM + (col / (COLS - 1)) * (FILL_TO - FILL_FROM)
         source = f"frontier point {col}"
@@ -112,19 +112,19 @@ def build() -> dict:
                         "source": source, "source_sha256": source_hash(source)})
 
     narration = {"scenes": [
-        {"id": "a01", "duration_s": 14.0,
+        {"id": "a01", "duration_s": 10.0,
          "text": "half the table is lit before training even starts and nothing has been learned"},
-        {"id": "a02", "duration_s": 14.0,
+        {"id": "a02", "duration_s": 10.0,
          "text": "then the frontier moves and the edge of the lit region is the curve"},
-        {"id": "a03", "duration_s": 14.0,
+        {"id": "a03", "duration_s": 10.0,
          "text": "at the crossing the curve is the shape of the frontier not a line beside it"},
     ]}
     return {
         "id": "learning-world", "duration_s": DURATION,
         "world": {"width": WORLD_W, "height": WORLD_H}, "synthetic_data": True,
-        "scenes": [{"id": "a01", "start_s": 0.0, "end_s": 14.0, "idea": "the plateau"},
-                   {"id": "a02", "start_s": 14.0, "end_s": 28.0, "idea": "the frontier moves"},
-                   {"id": "a03", "start_s": 28.0, "end_s": 42.0, "idea": "the curve is the edge"}],
+        "scenes": [{"id": "a01", "start_s": 0.0, "end_s": 10.0, "idea": "the plateau"},
+                   {"id": "a02", "start_s": 10.0, "end_s": 20.0, "idea": "the frontier moves"},
+                   {"id": "a03", "start_s": 20.0, "end_s": 30.0, "idea": "the curve is the edge"}],
         "camera": [
             {"t": 0.0, "x": 1150, "y": 780, "zoom": 0.86},
             {"t": FILL_TO, "x": 1180, "y": 760, "zoom": 0.86},

@@ -36,7 +36,7 @@ import path from "node:path";
 
 const [src, outDir, ...rest] = process.argv.slice(2);
 const opt = {
-  seek: 1, frames: 1, fps: 30, dt: 100, width: 1920, height: 1080, scale: 1,
+  seek: 1, frames: 1, fps: 30, dt: 100, width: 1920, height: 1080, scale: 1, start: 0,
   alpha: 0, ground: "#000000", select: "", trim: 0, clean: 0, settle: 1200,
   chrome: process.env.R2V_CHROME || "google-chrome",
 };
@@ -195,8 +195,13 @@ try {
   }
 
   const frames = opt.seek ? opt.frames : opt.frames;
+  // A long act is captured in chunks: --start offsets both the seek time and the
+  // file numbering, so chunk two continues where chunk one stopped rather than
+  // re-rendering the whole act because the process died at minute four.
+  const first = opt.start;
   const written = [];
-  for (let index = 0; index < frames; index++) {
+  for (let step = 0; step < frames; step++) {
+    const index = first + step;
     if (opt.seek) {
       const t = index / opt.fps;
       await S("Runtime.evaluate", {
