@@ -351,9 +351,12 @@ def _pairs_card(canvas, content, identity, width, height, font, ink, dim, accent
 
     count = max(2, int(content.get("count") or 23))
     pairs = count * (count - 1) // 2
-    left, right = width * 0.06, width * 0.44
+    left, right = width * 0.06, width * 0.38
     top, bottom = height * 0.18, height * 0.88
-    grid_left, grid_right = width * 0.46, width * 0.94
+    # The mesh bleeds to the right and bottom edges rather than sitting in its own
+    # margin: the ground is the frame, not a page with a diagram on it.
+    grid_left, grid_right = width * 0.40, width * 1.02
+    grid_top, grid_bottom = height * 0.06, height * 1.02
     headline = max(24, round(height * 0.058))
     body = max(20, round(height * 0.032))
     small = max(20, round(height * 0.022))
@@ -402,14 +405,14 @@ def _pairs_card(canvas, content, identity, width, height, font, ink, dim, accent
         angle = index * 2.399963  # golden angle: even spread, no clumps, deterministic
         radius = 0.5 * math.sqrt((index + 0.5) / count)
         x = grid_left + (grid_right - grid_left) * (0.5 + radius * math.cos(angle) * 0.92)
-        y = top + (bottom - top) * (0.5 + radius * math.sin(angle) * 0.92)
+        y = grid_top + (grid_bottom - grid_top) * (0.5 + radius * math.sin(angle) * 0.92)
         points.append((x, y))
         for other in range(index):
             canvas.add(f'<line __ID__ __STYLE__ x1="{points[other][0]:.1f}" '
                        f'y1="{points[other][1]:.1f}" x2="{x:.1f}" y2="{y:.1f}" '
-                       f'stroke="{accent}" stroke-width="1.2" stroke-opacity="0.45"/>',
+                       f'stroke="{accent}" stroke-width="2" stroke-opacity="0.35"/>',
                        label="")
-        canvas.add(f'<circle __ID__ __STYLE__ cx="{x:.1f}" cy="{y:.1f}" r="5.5" fill="{ink}"/>',
+        canvas.add(f'<circle __ID__ __STYLE__ cx="{x:.1f}" cy="{y:.1f}" r="{max(6, round(height * 0.008))}" fill="{ink}"/>',
                    label=f"person {index + 1}")
 
     canvas.add(_text(anchor_x, anchor_y, str(pairs), numeral, accent, font, weight="700"),
