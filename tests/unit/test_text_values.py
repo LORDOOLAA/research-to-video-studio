@@ -77,6 +77,19 @@ class AWordIsAWordTests(unittest.TestCase):
         self.assertEqual(act["objects"][0]["text"], "the rate of change")
 
 
+class ATrackIsDataTests(unittest.TestCase):
+    def test_an_equals_sign_on_a_track_refuses_and_names_the_spelling_that_works(self):
+        with self.assertRaises(SpecError) as caught:
+            _act(track=[[0.0, "=rate[0]"], [1.0, "=rate[1]"]])
+        message = str(caught.exception)
+        self.assertIn("a track value is a binding already", message)
+        self.assertIn("'rate[0]'", message)
+
+    def test_a_bare_binding_on_a_track_is_the_value(self):
+        act = _act(track=[[0.0, "rate[0]"], [1.0, "rate[1]"]])
+        self.assertEqual(act["objects"][0]["keys"]["text"], [[0.0, 0.9964], [1.0, 0.4973]])
+
+
 class AConstantIsHeldTests(unittest.TestCase):
     def test_one_keyframe_holds_its_value(self):
         act = _act(track=[[0.0, "42"]])
@@ -114,6 +127,14 @@ class AFormatWritesTheFigureTests(unittest.TestCase):
         with self.assertRaises(SpecError) as caught:
             _act(fmt={"scale": "hundred"})
         self.assertIn("is not a number to multiply by", str(caught.exception))
+
+    def test_a_static_text_that_is_not_a_finite_number_refuses(self):
+        act = _act(text="=float('inf')")
+        with self.assertRaises(ActError) as caught:
+            build_act_page(act, DEFAULTS["identity"], 800, 400)
+        message = str(caught.exception)
+        self.assertIn("figure", message)
+        self.assertIn("not a number", message)
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_the_page_rounds_the_way_the_builder_rounds(self):

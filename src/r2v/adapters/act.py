@@ -658,6 +658,10 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
         else:
             declared = obj.get("text", "")
             if isinstance(declared, (int, float)) and not isinstance(declared, bool):
+                if declared != declared or declared in (float("inf"), float("-inf")):
+                    raise ActError(f"{oid}: its text is {declared!r}, which is not a number. "
+                                   f"A figure that is not a number is not a figure, and a "
+                                   f"frame reading NaN is a frame that lies.")
                 declared = format_number(declared, obj.get("format"))
             if obj.get("space") == "screen" and obj.get("backing") is not False:
                 # Legible text needs a ground of its own: the world may be moving
@@ -961,6 +965,9 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
           // x, y and r are the projection's business in a 3D act and are written there;
           // in 2D they are written here, which is what a keyed position is.
           if (key === 'text') {{
+            // A figure that is not a number is not a figure: the frame would read NaN and
+            // every other signal would say the render worked.
+            if (typeof at !== 'number' || !Number.isFinite(at)) UNRESOLVED.add(obj.id);
             const written = r2vFormat(at, obj.format);
             el_.textContent = written;
             // The plate is sized from the text, so a figure that grows a digit has to
@@ -987,6 +994,13 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
         if (!(declared && typeof declared === 'object'
               && (declared.anchor || declared.sample))) continue;
         const resolved = resolveProperty(declared, t);
+        if (key === 'text') {{
+          // Text that resolves through a sample or an anchor reaches textContent, not an
+          // attribute: writing it as an attribute was a silent no-op.
+          if (typeof resolved !== 'number' || !Number.isFinite(resolved)) UNRESOLVED.add(obj.id);
+          else el_.textContent = r2vFormat(resolved, obj.format);
+          continue;
+        }}
         if (typeof resolved !== 'number') continue;
         const attr = ATTR[key] || key;
         if (!(threeD && (key === 'x' || key === 'y' || key === 'r')))

@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import pathlib
 import shutil
+import subprocess
 import tempfile
 import unittest
 
@@ -99,9 +100,17 @@ class AResolvedNothingTests(unittest.TestCase):
         page, _ = build_act_page(act, DEFAULTS["identity"], 800, 400)
         work = pathlib.Path(tempfile.mkdtemp())
         (work / "act.html").write_text(page)
-        return capture_page(work / "act.html", work / "f", frames=1, fps=30, width=800,
-                            height=400, alpha=False, seek=True, start=0,
-                            ground="#000000", **kw)
+        report = capture_page(work / "act.html", work / "f", frames=1, fps=30, width=800,
+                              height=400, alpha=False, seek=True, start=0,
+                              ground="#000000", **kw)
+        self.frame = sorted((work / "f").glob("frame_*.png"))[0]
+        return report
+
+    def _bright_pixels(self) -> int:
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(self.frame), "-f",
+                              "rawvideo", "-pix_fmt", "rgb24", "-"],
+                             capture_output=True, check=True).stdout
+        return sum(1 for i in range(0, len(raw), 3) if raw[i] > 120)
 
     def test_a_sample_of_a_series_with_no_length_fails_the_run_and_names_the_object(self):
         act = _act([{"id": "curve", "type": "polyline", "points": [[0, 0], [0, 0]],
@@ -122,6 +131,36 @@ class AResolvedNothingTests(unittest.TestCase):
         with self.assertRaises(MediaError) as caught:
             self._capture(act)
         self.assertIn("line", str(caught.exception))
+
+    def test_a_text_that_resolves_to_nothing_fails_the_run(self):
+        act = _act([{"id": "curve", "type": "polyline", "points": [[0, 0], [0, 0]],
+                     "stroke": "#C8CDD2", "width": 2, "source": "the curve"},
+                    {"id": "figure", "type": "text", "x": 0, "y": 0, "size": 40,
+                     "fill": "#FFFFFF", "source": "the figure",
+                     "text": {"sample": "curve", "at": 0.5, "field": "x"}}])
+        with self.assertRaises(MediaError) as caught:
+            self._capture(act)
+        self.assertIn("figure", str(caught.exception))
+
+    def test_a_text_track_that_holds_nan_fails_the_run(self):
+        act = _act([{"id": "figure", "type": "text", "x": 0, "y": 0, "size": 40,
+                     "fill": "#FFFFFF", "source": "the figure",
+                     "keys": {"text": [[0.0, float("nan")], [1.0, float("nan")]]}}])
+        with self.assertRaises(MediaError) as caught:
+            self._capture(act)
+        self.assertIn("figure", str(caught.exception))
+
+    def test_a_text_that_resolves_to_a_number_is_written(self):
+        act = _act([{"id": "curve", "type": "polyline", "points": [[0, 0], [100, 50]],
+                     "stroke": "#C8CDD2", "width": 2, "source": "the curve"},
+                    {"id": "figure", "type": "text", "x": -60, "y": 0, "size": 40,
+                     "fill": "#FFFFFF", "source": "the figure",
+                     "text": {"sample": "curve", "at": 0.5, "field": "x"}}])
+        report = self._capture(act)
+        self.assertEqual(report.get("unresolved_ids"), [])
+        # the number reached the screen: text that resolves through a sample used to be
+        # written as an attribute and silently ignored, so the frame had no ink at all
+        self.assertGreater(self._bright_pixels(), 40, "the resolved text was not written")
 
     def test_a_sample_of_a_real_series_still_renders(self):
         act = _act([{"id": "curve", "type": "polyline", "points": [[0, 0], [100, 50]],

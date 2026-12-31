@@ -146,6 +146,22 @@ def _text_value(value: str, scope: dict, obj_id: str) -> str:
     return value
 
 
+def _track_value(amount, field: str, obj_id: str):
+    """A track value is a binding already, because a track is data by definition.
+
+    A static text needs its leading = to be a binding, so a writer who has just learned
+    that rule writes one on a track too - and the track then holds the string "=rate[0]",
+    which reaches the page and formats to NaN. One field with two rules is a trap, so the
+    marker on a track refuses and says which spelling works.
+    """
+    if isinstance(amount, str) and amount.startswith("="):
+        raise SpecError(
+            f"{obj_id}.{field}: a track value is a binding already, so {amount!r} would be "
+            f"drawn as the string. Write {amount[1:]!r}: a track is data by definition and "
+            f"needs no =.")
+    return amount
+
+
 def _interpolate(text: str, context: dict) -> str:
     out = str(text)
     for key, value in context.items():
@@ -988,7 +1004,7 @@ def _object(template: dict, scope: dict, plan: dict, duration: float) -> dict:
                 when = point["t"]
                 if isinstance(when, str):
                     when = evaluate(when, scope) if is_binding(when, scope) else float(when)
-                amount = point["v"]
+                amount = _track_value(point["v"], key, obj_id)
                 if isinstance(amount, str) and is_binding(amount, scope):
                     amount = evaluate(amount, scope)
                 elif isinstance(amount, str):
@@ -1012,7 +1028,7 @@ def _object(template: dict, scope: dict, plan: dict, duration: float) -> dict:
                 points = []
                 for point in track:
                     when = point[0]
-                    amount = point[1]
+                    amount = _track_value(point[1], field, obj_id)
                     points.append([round(float(evaluate(when, scope)), 3) if isinstance(when, str)
                                    and is_binding(when, scope) else round(float(when), 3),
                                    evaluate(amount, scope) if isinstance(amount, str)

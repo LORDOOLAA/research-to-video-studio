@@ -27,6 +27,8 @@ picture.
 | A camera move keyed to a word resolves, or the build refuses | `adapters/clock.check_cues` | **artifact** | refuses the build |
 | Legible things are screen space, and screen-space text gets a backing plate | `adapters/act.screen_overlap` | **artifact** | geometry from the act, not from the frame |
 | A mark that summarises a body differs from it in tone | `adapters/act.mark_contrast` | **artifact** and **frame** | `trace_contrast` measures 3.36:1 from the pixels of the final frame |
+| A track value is a binding already; an `=` on a track refuses | `spec/build._track_value` | **artifact** | one field with two rules is a trap: the marker on a track would draw the string and format to NaN |
+| A figure that is not a finite number never reaches the screen | `adapters/act` text path, page `__unresolved` | **artifact** and **frame** | a static text that is not finite refuses the build; a keyed or resolved one fails the capture and names the object |
 | A word is a word: a text value binds only when it is written `=…` | `spec/build._text_value` | **artifact** | a label that is exactly a datum's name refuses and names both ways out |
 | A constant is held: a track with one keyframe reads its value | page `trackAt` | **artifact** | a single key used to be skipped, so the figure was never drawn |
 | A figure is written to its format, in the builder and in the page alike | `adapters/act.format_number`, page `r2vFormat` | **artifact** | 0.9964 with scale 100, decimals 1 and a % suffix is 99.6% in both |
