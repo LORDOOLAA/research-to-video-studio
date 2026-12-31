@@ -683,6 +683,7 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
                            for obj in objects])
     camera = json.dumps(act.get("camera") or [])
     scenes = json.dumps(act.get("scenes") or [])
+    ramps_clamped = json.dumps(act.get("ramp_clamped") or [])
     page = f"""<!doctype html>
 <html><head><meta charset="utf-8"><title>act</title>
 <style>
@@ -701,6 +702,7 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
   const CAMERA = {camera};
   const SCENES = {scenes};
   const RAMP = {FADE_S};
+  const RAMPS_CLAMPED = {ramps_clamped};
   let CLIPPED = 0, CLAMPED = 0;
   // An object whose position resolved to something that is not a number is not on the
   // frame, and every other signal in the pipeline still says the render succeeded. The
@@ -1120,11 +1122,13 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
     window.__clipped = CLIPPED;
     window.__clamped = CLAMPED;
     window.__unresolved = Array.from(UNRESOLVED);
+    window.__ramps_clamped = RAMPS_CLAMPED;
   }};
   window.seek(0);
 </script></body></html>
 """
     facts = {"objects": len(objects), "duration_s": duration,
+             "ramp_clamped": list(act.get("ramp_clamped") or []),
              "scenes": [scene.get("id") for scene in (act.get("scenes") or [])],
              "camera_keys": len(act.get("camera") or [])}
     return page, facts

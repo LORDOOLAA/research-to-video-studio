@@ -209,6 +209,10 @@ try {
   // failure: every signal says success. The ids travel back so the caller can fail the
   // run and name them.
   const unresolved = new Set();
+  // Cells whose datum fell outside a ramp's domain and were painted with the end colour
+  // because the spec said "outside": "clamp". The count travels back so a render says
+  // what it did rather than quietly painting the edge.
+  const rampsClamped = new Set();
   for (let step = 0; step < frames; step++) {
     const index = first + step;
     if (opt.seek) {
@@ -220,13 +224,14 @@ try {
     }
     if (opt.seek) {
       const counts = await S("Runtime.evaluate", {
-        expression: "JSON.stringify({clipped: window.__clipped ?? 0, clamped: window.__clamped ?? 0, unresolved: window.__unresolved ?? []})",
+        expression: "JSON.stringify({clipped: window.__clipped ?? 0, clamped: window.__clamped ?? 0, unresolved: window.__unresolved ?? [], ramps: window.__ramps_clamped ?? []})",
         returnByValue: true,
       });
       const value = JSON.parse(counts.result.value || "{}");
       clipped = Math.max(clipped, Number(value.clipped) || 0);
       clamped = Math.max(clamped, Number(value.clamped) || 0);
       for (const id of (value.unresolved || [])) unresolved.add(String(id));
+      for (const id of (value.ramps || [])) rampsClamped.add(String(id));
     }
     const shot = await S("Page.captureScreenshot", {
       format: "png",
@@ -249,6 +254,7 @@ try {
     first: written[0], last: written[written.length - 1],
     clipped, clamped,
     unresolved: unresolved.size, unresolved_ids: Array.from(unresolved),
+    ramp_clamped: rampsClamped.size, ramp_clamped_ids: Array.from(rampsClamped),
   }));
 } catch (error) {
   fail(String(error && error.message ? error.message : error));

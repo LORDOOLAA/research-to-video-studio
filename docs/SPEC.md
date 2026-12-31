@@ -35,6 +35,7 @@ six-scene episode):
 | Deformation | a closed set of named deformations, each taking an animated scalar | `wrap` takes axis, centre, radius, span, amount; span, radius and the collection's width must agree or the build refuses |
 | Perspective | declared on the camera, checked by the near-to-far ratio | a point at or behind the camera plane has no image and is not drawn |
 | Text | `"text": "the loss curve"` is a literal; `"text": "=loss[0]"` is the value; `"text": "='loss'"` is the word | a word never binds because it equals a key, and a label that is exactly a datum's name refuses |
+| Ramps | `"ramps": {"weight": ["#101318", "#E8A33D"]}` and `"fill": {"ramp": "weight", "of": "k_value", "domain": [0.0, 1.0]}` | the datum is coloured through the scale; `direction` is ascending or descending, and `outside` is refuse (the default) or clamp, which the render reports |
 | Track text | `"keys": {"text": [[0, "rate[0]"], [2, "rate[1]"]]}` | a track value is a binding by definition; an `=` on a track refuses |
 | Format | `"format": {"scale": 100, "decimals": 1, "suffix": "%"}` on a text object | 0.9964 is written 99.6%; without a format the number is the number |
 | Resolves | `"resolves": "cells"` on the object that grows out of a collection | the build turns it into the members' ids; a name that is not a collection refuses, and so does a resolve whose points do not touch its members or whose source is gone before it arrives |

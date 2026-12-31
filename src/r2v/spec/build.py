@@ -126,6 +126,115 @@ def is_binding(value: str, names: dict) -> bool:
     return any(isinstance(node, ast.Name) and node.id in names for node in ast.walk(tree))
 
 
+RAMP_KEYS = ("ramp", "of", "domain", "direction", "outside")
+RAMP_DIRECTIONS = ("ascending", "descending")
+RAMP_OUTSIDE = ("refuse", "clamp")
+_HEX = __import__("re").compile(r"#[0-9A-Fa-f]{6}$")
+
+
+def _rgb(colour) -> tuple | None:
+    if not isinstance(colour, str) or not _HEX.match(colour):
+        return None
+    return tuple(int(colour[index:index + 2], 16) for index in (1, 3, 5))
+
+
+def ramp_colour(stops: list, fraction: float) -> str:
+    """A datum through a ramp: linear between adjacent stops, evenly spaced.
+
+    A cell's colour is "this number, through this scale" rather than a hex code written
+    per cell. The ends of the ramp are the ends of the domain, and nothing beyond them.
+    """
+    position = min(1.0, max(0.0, float(fraction))) * (len(stops) - 1)
+    index = min(int(position), len(stops) - 2)
+    local = position - index
+    low, high = _rgb(stops[index]), _rgb(stops[index + 1])
+    return "#" + "".join(f"{round(low[channel] + (high[channel] - low[channel]) * local):02X}"
+                         for channel in range(3))
+
+
+def check_ramps(spec: dict) -> list[str]:
+    """A ramp is declared once and named where it is used, and its domain has to be one.
+
+    C01 is 9,409 cells coloured by the magnitude of a weight. A hex per cell would be a
+    generated file nobody can read; a ramp is a spec a person can check. The failures that
+    would otherwise paint something plausible are refused here: a ramp that is not
+    declared, a domain that is empty or inverted, a direction or an outside rule that is
+    not one of the declared ones.
+    """
+    problems: list[str] = []
+    ramps = spec.get("ramps") or {}
+    if not isinstance(ramps, dict):
+        return [f"ramps: {ramps!r} is not a set of ramps. It is {{'name': ['#000000', '#FFFFFF']}}."]
+    for name, stops in ramps.items():
+        if not isinstance(stops, list) or len(stops) < 2:
+            problems.append(f"ramps.{name}: {stops!r} is not a ramp. A ramp is a list of at "
+                            f"least two colours, from one end to the other.")
+            continue
+        for stop in stops:
+            if _rgb(stop) is None:
+                problems.append(f"ramps.{name}: {stop!r} is not a colour. A stop is #RRGGBB.")
+    for index, template in enumerate(spec.get("objects") or []):
+        if not isinstance(template, dict):
+            continue
+        where = str(template.get("id", f"objects[{index}]"))
+        for key, value in template.items():
+            if not isinstance(value, dict) or "ramp" not in value:
+                continue
+            for inner in value:
+                if inner not in RAMP_KEYS:
+                    problems.append(f"{where}.{key}: {inner!r} is not part of a ramp. A ramp "
+                                    f"has: {', '.join(RAMP_KEYS)}")
+            if value["ramp"] not in ramps:
+                declared = ", ".join(sorted(ramps)) or "none"
+                problems.append(f"{where}.{key}: {value['ramp']!r} is not a declared ramp. "
+                                f"Declared: {declared}")
+            if not isinstance(value.get("of"), str) or not value["of"].strip():
+                problems.append(f"{where}.{key}: a ramp needs 'of', the datum it colours.")
+            direction = value.get("direction", "ascending")
+            if direction not in RAMP_DIRECTIONS:
+                problems.append(f"{where}.{key}: direction {direction!r} is not a direction. "
+                                f"It is: {', '.join(RAMP_DIRECTIONS)}")
+            outside = value.get("outside", "refuse")
+            if outside not in RAMP_OUTSIDE:
+                problems.append(f"{where}.{key}: outside {outside!r} is not a rule. It is: "
+                                f"{', '.join(RAMP_OUTSIDE)}")
+            domain = value.get("domain")
+            if not isinstance(domain, list) or len(domain) != 2:
+                problems.append(f"{where}.{key}: domain {domain!r} is not a domain. It is two "
+                                f"numbers, low then high.")
+    return problems
+
+
+def _ramp_fill(declared: dict, scope: dict, obj_id: str, key: str, ramps: dict,
+               clamped: list) -> str:
+    stops = ramps[declared["ramp"]]
+    domain = declared.get("domain")
+    try:
+        low = evaluate(domain[0], scope) if isinstance(domain[0], str) else float(domain[0])
+        high = evaluate(domain[1], scope) if isinstance(domain[1], str) else float(domain[1])
+    except (TypeError, ValueError, SpecError) as error:
+        raise SpecError(f"{obj_id}.{key}: the domain {domain!r} is not two numbers: {error}")
+    if not high > low:
+        raise SpecError(f"{obj_id}.{key}: the domain {domain!r} is empty or inverted. A ramp "
+                        f"runs from a low number to a higher one.")
+    datum = evaluate(str(declared["of"]), scope)
+    if isinstance(datum, bool) or not isinstance(datum, (int, float)) or datum != datum:
+        raise SpecError(f"{obj_id}.{key}: 'of' came out as {datum!r}, which is not a number "
+                        f"to colour by.")
+    fraction = (float(datum) - low) / (high - low)
+    if not 0.0 <= fraction <= 1.0:
+        if declared.get("outside", "refuse") == "refuse":
+            raise SpecError(
+                f"{obj_id}.{key}: {datum} is outside the domain {domain!r}, so there is no "
+                f"colour for it. Widen the domain, or write 'outside': 'clamp' to paint the "
+                f"end of the ramp and have the render report how many it clamped.")
+        fraction = min(1.0, max(0.0, fraction))
+        clamped.append(obj_id)
+    if declared.get("direction", "ascending") == "descending":
+        fraction = 1.0 - fraction
+    return ramp_colour(stops, fraction)
+
+
 def _text_value(value: str, scope: dict, obj_id: str) -> str:
     """A text field is a literal unless it is written as a binding, with a leading =.
 
@@ -162,11 +271,25 @@ def _track_value(amount, field: str, obj_id: str):
     return amount
 
 
+_PLACEHOLDER = __import__("re").compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
+
+
 def _interpolate(text: str, context: dict) -> str:
-    out = str(text)
-    for key, value in context.items():
-        out = out.replace("{" + key + "}", str(value))
-    return out
+    """Fill a name template - node_{k} - with the names the text actually uses.
+
+    This used to walk the whole scope for every object and substitute each name, so one
+    object over a grid of n cells cost n string replacements: expanding C01's 9,409 cells
+    took 95 s, almost all of it here, while the frame itself rendered in 3. A placeholder
+    naming a list is left in place, and the id check then refuses it by name.
+    """
+    def fill(match):
+        key = match.group(1)
+        value = context.get(key)
+        if isinstance(value, (list, tuple, dict, set)) or value is None:
+            return match.group(0)
+        return str(value)
+
+    return _PLACEHOLDER.sub(fill, str(text))
 
 
 def _interpolate_expr(text: str, context: dict) -> str:
@@ -384,6 +507,10 @@ def check_literals(spec: dict) -> list[str]:
             # A format is how a number is written, not a figure about the subject: a
             # scale, a decimal count and a suffix are design, like a stroke width.
             if value and set(value) <= set(FORMAT_KEYS):
+                return
+            # A ramp names a scale and the domain it covers: geometry of the picture,
+            # like a colour, not a figure the scene asserts about its subject.
+            if value and set(value) <= set(RAMP_KEYS):
                 return
             if "value" in value and "claim" in value:
                 if value["claim"] not in claims:
@@ -777,6 +904,9 @@ def expand(spec: dict, narration: dict) -> dict:
     problems = check_claims(spec)
     if problems:
         raise SpecError("the spec shows numbers that are not in the ledger:\n  " + "\n  ".join(problems))
+    problems = check_ramps(spec)
+    if problems:
+        raise SpecError("the spec's ramps do not run:\n  " + "\n  ".join(problems))
     problems = check_formats(spec)
     if problems:
         raise SpecError("the spec's formats do not format:\n  " + "\n  ".join(problems))
@@ -805,6 +935,8 @@ def expand(spec: dict, narration: dict) -> dict:
         if wrong:
             raise SpecError("the spec's plateau does not match its data:\n  " + "\n  ".join(wrong))
 
+    ramps = spec.get("ramps") or {}
+    ramps_clamped: list[str] = []
     objects: list[dict] = []
     for name in (spec.get("collections") or {}):
         names[name] = None  # declared, expanded on demand below
@@ -819,7 +951,8 @@ def expand(spec: dict, narration: dict) -> dict:
                 scope = {**names, **context, "position": position, "count": len(contexts)}
                 points.append([evaluate(template["x"], scope), evaluate(template["y"], scope)])
             plain = {k: v for k, v in template.items() if k not in ("x", "y")}
-            produced = _object({**plain, "points": points}, {**names}, plan, duration)
+            produced = _object({**plain, "points": points}, {**names}, plan, duration,
+                               ramps, ramps_clamped)
             produced["_collection"] = template.get("in")
             objects.append(produced)
             continue
@@ -848,7 +981,7 @@ def expand(spec: dict, narration: dict) -> dict:
                 index = rank[context[by]]
                 scope = {**names, **context, "position": index, "count": len(order),
                          "fraction": (index / (len(order) - 1)) if len(order) > 1 else 0.0}
-                produced = _object(template, scope, plan, duration)
+                produced = _object(template, scope, plan, duration, ramps, ramps_clamped)
                 produced["_collection"] = template.get("in")
                 objects.append(produced)
             continue
@@ -856,7 +989,7 @@ def expand(spec: dict, narration: dict) -> dict:
             scope = {**names, **context, "position": position, "count": total,
                      "fraction": (position / (total - 1)) if total > 1 else 0.0}
             try:
-                obj = _object(template, scope, plan, duration)
+                obj = _object(template, scope, plan, duration, ramps, ramps_clamped)
             except SpecError as error:
                 raise SpecError(f"{template.get('id', '?')}: {error}") from None
             obj["_collection"] = template.get("in")
@@ -969,6 +1102,10 @@ def expand(spec: dict, narration: dict) -> dict:
                                  for s in plan["scenes"]]},
         "objects": objects,
     }
+    if ramps_clamped:
+        # A clamped colour is a decision, not a silence: the act carries the ids and the
+        # page and the capture report them.
+        act["ramp_clamped"] = ramps_clamped
     from ..adapters.act import check_measures
 
     problems = check_measures(act)
@@ -977,7 +1114,8 @@ def expand(spec: dict, narration: dict) -> dict:
     return act
 
 
-def _object(template: dict, scope: dict, plan: dict, duration: float) -> dict:
+def _object(template: dict, scope: dict, plan: dict, duration: float,
+            ramps: dict | None = None, clamped: list | None = None) -> dict:
     from ..adapters.act import source_hash
 
     obj_id = _interpolate(template["id"], scope)
@@ -1058,6 +1196,11 @@ def _object(template: dict, scope: dict, plan: dict, duration: float) -> dict:
                 if isinstance(sample.get(measure), str) and is_binding(sample[measure], scope):
                     sample[measure] = evaluate(sample[measure], scope)
             obj[key] = sample
+            continue
+        if isinstance(value, dict) and "ramp" in value:
+            # A colour is "this datum, through this scale", not a hex code per cell.
+            obj[key] = _ramp_fill(value, scope, obj_id, key, ramps or {},
+                                  clamped if clamped is not None else [])
             continue
         if key == "text" and isinstance(value, str):
             # A word is a word. Only a marked binding is evaluated, and the ambiguous
