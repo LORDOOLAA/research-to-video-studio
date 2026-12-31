@@ -126,6 +126,83 @@ def is_binding(value: str, names: dict) -> bool:
     return any(isinstance(node, ast.Name) and node.id in names for node in ast.walk(tree))
 
 
+CROSSING_KEYS = ("crossing", "threshold", "direction", "field")
+CROSSING_FIELDS = ("x", "y", "index")
+CROSSING_DIRECTIONS = ("above", "below")
+
+
+def crossing_of(points: list, threshold: float, direction: str) -> dict | None:
+    """The first place a series passes a threshold: its index, and the point it passes at.
+
+    The index is the first sample past the threshold - "four thousand five hundred steps" -
+    and x and y are where the segment actually crosses, so a mark sits on the curve rather
+    than on the sample after it.
+    """
+    values = [point[1] for point in points]
+    for index in range(1, len(points)):
+        before, after = values[index - 1], values[index]
+        crossed = (before <= threshold < after) if direction == "above" \
+            else (before >= threshold > after)
+        if not crossed:
+            continue
+        span = after - before
+        share = 0.0 if span == 0 else (threshold - before) / span
+        return {"index": index,
+                "x": points[index - 1][0] + (points[index][0] - points[index - 1][0]) * share,
+                "y": points[index - 1][1] + (points[index][1] - points[index - 1][1]) * share}
+    return None
+
+
+def _resolve_crossings(objects: list) -> dict:
+    """Turn every crossing declaration into a number, once the series exist.
+
+    A series that never crosses refuses and names the value it did reach, because the
+    alternative - marking the end of the curve as if it were a crossing - is a frame that
+    says something the data does not.
+    """
+    series = {obj["id"]: obj for obj in objects if obj.get("points")}
+    found: dict = {}
+    for obj in objects:
+        for key, declared in list(obj.items()):
+            if not isinstance(declared, dict) or "crossing" not in declared:
+                continue
+            name = declared["crossing"]
+            if name not in series:
+                raise SpecError(f"{obj['id']}.{key}: {name!r} is not a series in this act. A "
+                                f"crossing is measured on a polyline.")
+            if "points" in (series[name].get("keys") or {}):
+                raise SpecError(f"{obj['id']}.{key}: {name!r} moves, and a crossing of a series "
+                                f"that moves has no spelling yet. This refuses rather than "
+                                f"marking where the shape started.")
+            points = series[name].get("points") or []
+            if len(points) < 2:
+                raise SpecError(f"{obj['id']}.{key}: {name!r} has fewer than two points, so it "
+                                f"has no crossing.")
+            threshold = declared.get("threshold")
+            if isinstance(threshold, bool) or not isinstance(threshold, (int, float)):
+                raise SpecError(f"{obj['id']}.{key}: the threshold {threshold!r} is not a "
+                                f"number. It is the value the series has to pass.")
+            direction = declared.get("direction", "above")
+            if direction not in CROSSING_DIRECTIONS:
+                raise SpecError(f"{obj['id']}.{key}: direction {direction!r} is not a "
+                                f"direction. It is: {', '.join(CROSSING_DIRECTIONS)}")
+            field = declared.get("field", "x")
+            if field not in CROSSING_FIELDS:
+                raise SpecError(f"{obj['id']}.{key}: field {field!r} is not part of a crossing. "
+                                f"A crossing gives: {', '.join(CROSSING_FIELDS)}")
+            crossing = crossing_of(points, float(threshold), direction)
+            if crossing is None:
+                reached = max(point[1] for point in points) if direction == "above" \
+                    else min(point[1] for point in points)
+                raise SpecError(
+                    f"{obj['id']}.{key}: {name!r} never passes {threshold} going {direction}. "
+                    f"The furthest it reached was {reached}. A mark at the end of the curve "
+                    f"would say it crossed when it did not.")
+            found.setdefault(name, crossing)
+            obj[key] = crossing[field]
+    return found
+
+
 RAMP_KEYS = ("ramp", "of", "domain", "direction", "outside")
 RAMP_DIRECTIONS = ("ascending", "descending")
 RAMP_OUTSIDE = ("refuse", "clamp")
@@ -1084,6 +1161,7 @@ def expand(spec: dict, narration: dict) -> dict:
     if problems:
         raise SpecError("the spec's followers do not match what they follow:\n  "
                         + "\n  ".join(problems))
+    crossings = _resolve_crossings(objects)
     # Spec-only bookkeeping leaves once the behaviours have read it.
     for obj in objects:
         for key in ("_run", "_collection", "_follows", "in", "stagger", "run", "dies_next",
@@ -1106,6 +1184,10 @@ def expand(spec: dict, narration: dict) -> dict:
         # A clamped colour is a decision, not a silence: the act carries the ids and the
         # page and the capture report them.
         act["ramp_clamped"] = ramps_clamped
+    if crossings:
+        # What each series crossed and where, so a label can read the index rather than
+        # repeat a figure typed from the ledger.
+        act["crossings"] = crossings
     from ..adapters.act import check_measures
 
     problems = check_measures(act)
@@ -1196,6 +1278,25 @@ def _object(template: dict, scope: dict, plan: dict, duration: float,
                 if isinstance(sample.get(measure), str) and is_binding(sample[measure], scope):
                     sample[measure] = evaluate(sample[measure], scope)
             obj[key] = sample
+            continue
+        if isinstance(value, dict) and "crossing" in value:
+            # A crossing is resolved once every series exists, at the end of the expansion.
+            crossing = dict(value)
+            for inner in crossing:
+                if inner not in CROSSING_KEYS:
+                    raise SpecError(f"{obj_id}.{key}: {inner!r} is not part of a crossing. A "
+                                    f"crossing has: {', '.join(CROSSING_KEYS)}")
+            crossing["crossing"] = _interpolate_expr(str(crossing["crossing"]), scope)
+            threshold = crossing.get("threshold")
+            if isinstance(threshold, str) and is_binding(threshold, scope):
+                crossing["threshold"] = evaluate(threshold, scope)
+            elif isinstance(threshold, str):
+                try:
+                    crossing["threshold"] = float(threshold)
+                except ValueError:
+                    raise SpecError(f"{obj_id}.{key}: the threshold {threshold!r} is not a "
+                                    f"number and does not name one.") from None
+            obj[key] = crossing
             continue
         if isinstance(value, dict) and "ramp" in value:
             # A colour is "this datum, through this scale", not a hex code per cell.

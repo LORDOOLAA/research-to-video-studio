@@ -1129,6 +1129,7 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
 """
     facts = {"objects": len(objects), "duration_s": duration,
              "ramp_clamped": list(act.get("ramp_clamped") or []),
+             "crossings": dict(act.get("crossings") or {}),
              "scenes": [scene.get("id") for scene in (act.get("scenes") or [])],
              "camera_keys": len(act.get("camera") or [])}
     return page, facts

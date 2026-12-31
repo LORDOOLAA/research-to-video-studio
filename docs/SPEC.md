@@ -35,6 +35,7 @@ six-scene episode):
 | Deformation | a closed set of named deformations, each taking an animated scalar | `wrap` takes axis, centre, radius, span, amount; span, radius and the collection's width must agree or the build refuses |
 | Perspective | declared on the camera, checked by the near-to-far ratio | a point at or behind the camera plane has no image and is not drawn |
 | Text | `"text": "the loss curve"` is a literal; `"text": "=loss[0]"` is the value; `"text": "='loss'"` is the word | a word never binds because it equals a key, and a label that is exactly a datum's name refuses |
+| Crossing | `"x": {"crossing": "curve_line", "threshold": "thresholds[0]", "direction": "above", "field": "x"}` | the first place the series passes the threshold; `field` is x, y or index, so a mark sits on the crossing and a label can read the step count |
 | Ramps | `"ramps": {"weight": ["#101318", "#E8A33D"]}` and `"fill": {"ramp": "weight", "of": "k_value", "domain": [0.0, 1.0]}` | the datum is coloured through the scale; `direction` is ascending or descending, and `outside` is refuse (the default) or clamp, which the render reports |
 | Track text | `"keys": {"text": [[0, "rate[0]"], [2, "rate[1]"]]}` | a track value is a binding by definition; an `=` on a track refuses |
 | Format | `"format": {"scale": 100, "decimals": 1, "suffix": "%"}` on a text object | 0.9964 is written 99.6%; without a format the number is the number |
