@@ -204,6 +204,11 @@ try {
   // lens has no image and a dot the size of the frame is not a dot; both are counted
   // here so a frame can say what it left out instead of dropping it quietly.
   let clipped = 0, clamped = 0;
+  // Objects whose position resolved to something that is not a number. They are not on
+  // the frame, and a render that says ok while a line is missing is the worst shape of
+  // failure: every signal says success. The ids travel back so the caller can fail the
+  // run and name them.
+  const unresolved = new Set();
   for (let step = 0; step < frames; step++) {
     const index = first + step;
     if (opt.seek) {
@@ -215,12 +220,13 @@ try {
     }
     if (opt.seek) {
       const counts = await S("Runtime.evaluate", {
-        expression: "JSON.stringify({clipped: window.__clipped ?? 0, clamped: window.__clamped ?? 0})",
+        expression: "JSON.stringify({clipped: window.__clipped ?? 0, clamped: window.__clamped ?? 0, unresolved: window.__unresolved ?? []})",
         returnByValue: true,
       });
       const value = JSON.parse(counts.result.value || "{}");
       clipped = Math.max(clipped, Number(value.clipped) || 0);
       clamped = Math.max(clamped, Number(value.clamped) || 0);
+      for (const id of (value.unresolved || [])) unresolved.add(String(id));
     }
     const shot = await S("Page.captureScreenshot", {
       format: "png",
@@ -242,6 +248,7 @@ try {
     ok: true, frames: written.length, dir: outDir, content_box: content,
     first: written[0], last: written[written.length - 1],
     clipped, clamped,
+    unresolved: unresolved.size, unresolved_ids: Array.from(unresolved),
   }));
 } catch (error) {
   fail(String(error && error.message ? error.message : error));

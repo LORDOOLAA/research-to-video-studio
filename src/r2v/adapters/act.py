@@ -293,7 +293,7 @@ KIND_FIELDS = {
     "circle": {"x", "y", "r", "fill", "stroke", "stroke-width"},
     "rect": {"x", "y", "w", "h", "rx", "fill", "stroke", "stroke-width"},
     "line": {"x1", "y1", "x2", "y2", "stroke", "width", "head"},
-    "text": {"x", "y", "size", "fill", "weight", "text"},
+    "text": {"x", "y", "size", "fill", "weight", "text", "format"},
     "polyline": {"points", "stroke", "width", "fill", "resolves"},
 }
 
@@ -343,6 +343,45 @@ def check_fields(act: dict) -> list[str]:
                     f"projects, and the projection carries only {', '.join(PROJECTED)}. A keyed "
                     f"{name} would be read and dropped, and the element would keep the size it "
                     f"was built with.")
+    return problems
+
+
+MEASURES = ("at", "along", "turn")
+
+
+def check_measures(act: dict) -> list[str]:
+    """at, along and turn are geometry: a place on a series and a reach along it.
+
+    A tangent declared "along": "tangent_len" - a string naming a data key - expanded to
+    the datum, reached the page as a string, and the multiply turned every coordinate
+    into NaN. The line drew nothing, nothing clipped, nothing was refused, and the frame
+    looked like a design choice. So a measure that is not a finite number is a build
+    failure here, and the message says it is geometry rather than a binding.
+    """
+    problems = []
+
+    def one(where: str, key: str, value) -> None:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            problems.append(
+                f"{where}.{key}: {value!r} is not a number. {key} is geometry - a place on "
+                f"a series or a reach along it - rather than a binding: write a number, or "
+                f"an expression that comes out as one.")
+        elif value != value or value in (float("inf"), float("-inf")):
+            problems.append(f"{where}.{key}: {value!r} is not a finite number.")
+
+    for obj in act.get("objects") or []:
+        oid = obj.get("id", "?")
+        for key in MEASURES:
+            if key in obj:
+                one(oid, key, obj[key])
+        # A sample carries its own measures: where on the series, how far along its
+        # tangent, and which way the mark turns. That is where a string naming a datum
+        # reached the renderer and turned every coordinate into NaN.
+        for key, value in obj.items():
+            if isinstance(value, dict) and "sample" in value:
+                for measure in MEASURES:
+                    if measure in value:
+                        one(f"{oid}.{key}", measure, value[measure])
     return problems
 
 
@@ -439,6 +478,46 @@ def check_heads(act: dict) -> list[str]:
     return problems
 
 
+def format_number(value, fmt: dict | None = None) -> str:
+    """A number as a text object shows it: the number itself, or the format's version.
+
+    A17 shows rates from the ledger as 99.6% and 49.7%. Without a format a keyed text
+    track could only round to an integer, so the scene either lied about the figure or
+    typed the decimal as a string and lost the link to the ledger.
+    """
+    from decimal import Decimal, ROUND_HALF_UP
+
+    fmt = fmt or {}
+    scale = float(fmt.get("scale", 1))
+    decimals = int(fmt.get("decimals", 0))
+    suffix = str(fmt.get("suffix", ""))
+    number = float(value) * scale
+    if not fmt:
+        return f"{number:.12g}" + suffix
+    rounded = Decimal(repr(number)).quantize(Decimal(1).scaleb(-decimals),
+                                             rounding=ROUND_HALF_UP)
+    return f"{rounded}{suffix}"
+
+
+# The page rounds the same way as format_number above: ties away from zero, from the
+# decimal the number actually is. A static frame and a keyed one disagreeing on the last
+# digit is the kind of defect that only shows in a render.
+_FORMAT_JS = """
+  function r2vFormat(value, format) {
+    const fmt = format || {};
+    const scale = Number(fmt.scale == null ? 1 : fmt.scale);
+    const decimals = Number(fmt.decimals == null ? 0 : fmt.decimals);
+    const suffix = fmt.suffix == null ? '' : String(fmt.suffix);
+    const number = Number(value) * scale;
+    if (!format) return String(Number(number.toPrecision(12))) + suffix;
+    const p = Math.pow(10, decimals);
+    const magnitude = Math.abs(number) * p;
+    const rounded = Math.sign(number) * Math.round(Number(magnitude.toPrecision(12))) / p;
+    return rounded.toFixed(decimals) + suffix;
+  }
+"""
+
+
 def _with_keys(obj: dict) -> dict:
     """One mechanism for a change over time: a property is a list of keyframes.
 
@@ -470,6 +549,9 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
     problems = check_fields(act)
     if problems:
         raise ActError("the act names properties nothing understands:\n  " + "\n  ".join(problems))
+    problems = check_measures(act)
+    if problems:
+        raise ActError("the act's measures are not numbers:\n  " + "\n  ".join(problems))
     problems = check_resolves(act)
     if problems:
         raise ActError("the act's resolves do not resolve:\n  " + "\n  ".join(problems))
@@ -574,10 +656,13 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
                    if obj.get("stroke") else "")
                 + ' opacity="0"/>')
         else:
+            declared = obj.get("text", "")
+            if isinstance(declared, (int, float)) and not isinstance(declared, bool):
+                declared = format_number(declared, obj.get("format"))
             if obj.get("space") == "screen" and obj.get("backing") is not False:
                 # Legible text needs a ground of its own: the world may be moving
                 # under it, and a numeral over a mesh is unreadable at 2.6x.
-                box_w = float(obj.get("size", 24)) * 0.62 * max(1, len(str(obj.get("text", ""))))
+                box_w = float(obj.get("size", 24)) * 0.62 * max(1, len(str(declared)))
                 box_h = float(obj.get("size", 24)) * 1.35
                 parts.append(
                     f'<rect id="{oid}__backing" x="{float(obj.get("x", 0)) - 12:.1f}" '
@@ -588,7 +673,7 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
                 f'y="{float(obj.get("y", 0)):.1f}" font-family="{font}" '
                 f'font-size="{float(obj.get("size", 24)):.0f}" fill="{obj.get("fill", ink)}" '
                 f'font-weight="{obj.get("weight", "400")}" opacity="0">'
-                f'{_escape(str(obj.get("text", "")))}</text>')
+                f'{_escape(str(declared))}</text>')
 
     schedule = json.dumps([_with_keys({key: value for key, value in obj.items() if key != "source"})
                            for obj in objects])
@@ -613,6 +698,23 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
   const SCENES = {scenes};
   const RAMP = {FADE_S};
   let CLIPPED = 0, CLAMPED = 0;
+  // An object whose position resolved to something that is not a number is not on the
+  // frame, and every other signal in the pipeline still says the render succeeded. The
+  // ids are collected here so the capture can fail the run and name them.
+  let UNRESOLVED = new Set();
+  function badPosition(el) {{
+    if (!el) return false;
+    for (const name of ['cx', 'cy', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'r', 'width',
+                        'height', 'points']) {{
+      const raw = el.getAttribute(name);
+      if (raw == null) continue;
+      for (const part of String(raw).split(/[ ,]+/)) {{
+        if (part === '') continue;
+        if (!Number.isFinite(Number(part))) return true;
+      }}
+    }}
+    return false;
+  }}
   const MAX_DOT_R = Math.min(WIDTH, HEIGHT) / 12;
   const svg = document.getElementById('r2v-svg');
   const cameraGroup = document.getElementById('r2v-camera');
@@ -642,6 +744,7 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
     return ordered[ordered.length - 1];
   }}
 
+{_FORMAT_JS}
   window.sceneAt = function (t) {{
     let current = null;
     for (const scene of SCENES) {{
@@ -653,6 +756,10 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
   // A property as a track: piecewise, eased, clamped at both ends.
   function trackAt(track, t, fallback) {{
     if (!track || !track.length) return fallback;
+    // A figure that never changes is one keyframe, and it holds. A track used to need
+    // two points to be read at all, so a single key was skipped and the value it held
+    // was never drawn - the one answer that is wrong is silence.
+    if (track.length === 1) return track[0][1];
     // A word or a colour does not interpolate: it changes at a keyframe's own time. The
     // midpoint rule put a cut between two keys - keys at 0.0 and 2.9 changed at 1.45 -
     // and two keys at one instant landed a frame late, so a cut could not land on a
@@ -793,6 +900,20 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
   window.seek = function (t) {{
     CLIPPED = 0;
     CLAMPED = 0;
+    UNRESOLVED = new Set();
+    // A property that resolves through a sample or an anchor has to come out as a finite
+    // number. A sample of a series with fewer than two points, a sample of a series whose
+    // length is zero, a slope of a vertical segment and an anchor to something that is
+    // not there all return nothing today, and the element then keeps its built position
+    // or draws nothing - silently. Those are collected here by object id.
+    for (const obj of OBJECTS) {{
+      for (const key of ['x', 'y', 'r', 'x1', 'y1', 'x2', 'y2', 'at', 'along', 'turn']) {{
+        const declared = obj[key];
+        if (!declared || typeof declared !== 'object') continue;
+        const resolved = resolveProperty(declared, t);
+        if (typeof resolved !== 'number' || !Number.isFinite(resolved)) UNRESOLVED.add(obj.id);
+      }}
+    }}
     const shots = [];
     const cam = interp(CAMERA, t);
     const zoom = cam.zoom ?? 1;
@@ -830,7 +951,7 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
       let bx = obj.x ?? 0, by = obj.y ?? 0, br = obj.r ?? 0;
       for (const key of Object.keys(tracks)) {{
         const track = tracks[key];
-        if (!track || track.length < 2) continue;
+        if (!track || !track.length) continue;
         const at = trackAt(track, t, track[track.length - 1][1]);
         if (key === 'x') bx = at;
         else if (key === 'y') by = at;
@@ -839,11 +960,21 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
         if (typeof at === 'number') {{
           // x, y and r are the projection's business in a 3D act and are written there;
           // in 2D they are written here, which is what a keyed position is.
-          if (key === 'text') el_.textContent = String(Math.round(at));
+          if (key === 'text') {{
+            const written = r2vFormat(at, obj.format);
+            el_.textContent = written;
+            // The plate is sized from the text, so a figure that grows a digit has to
+            // grow its ground with it or the last digit sits on the picture.
+            const backing = document.getElementById(obj.id + '__backing');
+            if (backing) {{
+              const wide = Number(obj.size || 24) * 0.62 * Math.max(1, written.length);
+              backing.setAttribute('width', (wide + 24).toFixed(2));
+            }}
+          }}
           else if (!(threeD && (key === 'x' || key === 'y' || key === 'r')))
             el_.setAttribute(attr, at.toFixed(2));
         }} else if (key === 'text') {{
-          el_.textContent = String(at);
+          el_.textContent = r2vFormat(at, obj.format);
         }} else {{
           el_.setAttribute(attr, at);
         }}
@@ -866,7 +997,7 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
           const declared = obj[key];
           if (declared && typeof declared === 'object') return resolveProperty(declared, t);
           const track = (obj.keys || {{}})[key];
-          if (track && track.length > 1) return trackAt(track, t, track[track.length - 1][1]);
+          if (track && track.length) return trackAt(track, t, track[track.length - 1][1]);
           return typeof declared === 'number' ? declared : undefined;
         }};
         const hx1 = read('x1'), hy1 = read('y1'), hx2 = read('x2'), hy2 = read('y2');
@@ -969,8 +1100,12 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
         }}
       }}
     }}
+    for (const obj of OBJECTS) {{
+      if (badPosition(document.getElementById(obj.id))) UNRESOLVED.add(obj.id);
+    }}
     window.__clipped = CLIPPED;
     window.__clamped = CLAMPED;
+    window.__unresolved = Array.from(UNRESOLVED);
   }};
   window.seek(0);
 </script></body></html>

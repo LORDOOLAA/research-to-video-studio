@@ -126,6 +126,26 @@ def is_binding(value: str, names: dict) -> bool:
     return any(isinstance(node, ast.Name) and node.id in names for node in ast.walk(tree))
 
 
+def _text_value(value: str, scope: dict, obj_id: str) -> str:
+    """A text field is a literal unless it is written as a binding, with a leading =.
+
+    The rule used to be "a string binds if it mentions a name in scope", so a scene label
+    whose text was "loss" rendered the whole loss array: a word the writer typed was
+    replaced by a datum that happened to share its name. Now the marker decides. The one
+    case that is still ambiguous - a label that is exactly the name of a datum - refuses
+    and names both ways out, so it is settled at build time rather than at 390 px.
+    """
+    if value.startswith("="):
+        return evaluate(value[1:], scope)
+    name = value.strip()
+    if name in scope:
+        raise SpecError(
+            f"{obj_id}.text: {value!r} is the name of a datum, so a label and a value "
+            f"cannot be told apart. Write '={name}' if you meant the value, or "
+            f"'=\"{name}\"' if you meant the word.")
+    return value
+
+
 def _interpolate(text: str, context: dict) -> str:
     out = str(text)
     for key, value in context.items():
@@ -344,6 +364,10 @@ def check_literals(spec: dict) -> list[str]:
             # A head is two numbers of design - how long the sides are and how wide they
             # open - and both belong to the kind that draws it, not to the subject.
             if value and set(value) <= {"length", "angle"}:
+                return
+            # A format is how a number is written, not a figure about the subject: a
+            # scale, a decimal count and a suffix are design, like a stroke width.
+            if value and set(value) <= set(FORMAT_KEYS):
                 return
             if "value" in value and "claim" in value:
                 if value["claim"] not in claims:
@@ -684,6 +708,47 @@ def check_samples(objects: list[dict]) -> list[str]:
     return problems
 
 
+FORMAT_KEYS = ("scale", "decimals", "suffix")
+
+
+def check_formats(spec: dict) -> list[str]:
+    """A format says how a number is written: a scale, a decimal count, a suffix.
+
+    A17 shows two rates from the ledger as 99.6% and 49.7%. A text track could only round
+    to an integer, so the choices were a wrong figure or a typed string that lost its link
+    to the ledger. A format is the third option, and a bad one refuses here rather than
+    rendering something that looks deliberate.
+    """
+    problems: list[str] = []
+
+    def one(fmt, where):
+        if not isinstance(fmt, dict):
+            problems.append(
+                f"{where}.format: {fmt!r} is not a format. It is "
+                f"{{\"scale\": 100, \"decimals\": 1, \"suffix\": \"%\"}}.")
+            return
+        for key in fmt:
+            if key not in FORMAT_KEYS:
+                problems.append(f"{where}.format: {key!r} is not a format. A format has: "
+                                f"{', '.join(FORMAT_KEYS)}")
+        decimals = fmt.get("decimals", 0)
+        if isinstance(decimals, bool) or not isinstance(decimals, int) or not 0 <= decimals <= 6:
+            problems.append(f"{where}.format.decimals: {decimals!r} is not a decimal count. "
+                            f"It is a whole number from 0 to 6.")
+        scale = fmt.get("scale", 1)
+        if isinstance(scale, bool) or not isinstance(scale, (int, float)):
+            problems.append(f"{where}.format.scale: {scale!r} is not a number to multiply by.")
+        suffix = fmt.get("suffix", "")
+        if not isinstance(suffix, str):
+            problems.append(f"{where}.format.suffix: {suffix!r} is not text to put after "
+                            f"the number.")
+
+    for index, template in enumerate(spec.get("objects") or []):
+        if isinstance(template, dict) and "format" in template:
+            one(template["format"], str(template.get("id", f"objects[{index}]")))
+    return problems
+
+
 def expand(spec: dict, narration: dict) -> dict:
     """Turn a declaration into an act, with every number resolved."""
     from ..adapters.act import FADE_S, cue_onset, source_hash
@@ -696,6 +761,9 @@ def expand(spec: dict, narration: dict) -> dict:
     problems = check_claims(spec)
     if problems:
         raise SpecError("the spec shows numbers that are not in the ledger:\n  " + "\n  ".join(problems))
+    problems = check_formats(spec)
+    if problems:
+        raise SpecError("the spec's formats do not format:\n  " + "\n  ".join(problems))
     problems = check_literals(spec)
     if problems:
         raise SpecError("the spec asserts numbers it cannot trace:\n  " + "\n  ".join(problems))
@@ -885,6 +953,11 @@ def expand(spec: dict, narration: dict) -> dict:
                                  for s in plan["scenes"]]},
         "objects": objects,
     }
+    from ..adapters.act import check_measures
+
+    problems = check_measures(act)
+    if problems:
+        raise SpecError("the spec's measures are not numbers:\n  " + "\n  ".join(problems))
     return act
 
 
@@ -962,7 +1035,18 @@ def _object(template: dict, scope: dict, plan: dict, duration: float) -> dict:
             sample["sample"] = _interpolate_expr(str(sample["sample"]), scope)
             if isinstance(sample.get("at"), str) and is_binding(sample["at"], scope):
                 sample["at"] = evaluate(sample["at"], scope)
+            # How far along the tangent the mark reaches, and which way it turns, are
+            # measures like at: an expression is allowed and has to come out as a number,
+            # which check_measures enforces once the act exists.
+            for measure in ("along", "turn"):
+                if isinstance(sample.get(measure), str) and is_binding(sample[measure], scope):
+                    sample[measure] = evaluate(sample[measure], scope)
             obj[key] = sample
+            continue
+        if key == "text" and isinstance(value, str):
+            # A word is a word. Only a marked binding is evaluated, and the ambiguous
+            # case - a label that is a datum's name - refuses by name.
+            obj[key] = _text_value(value, scope, obj_id)
             continue
         if isinstance(value, str) and is_binding(value, scope):
             obj[key] = evaluate(value, scope)

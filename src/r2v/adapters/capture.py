@@ -19,7 +19,8 @@ def capture_page(page: str | Path, out_dir: str | Path, frames: int, fps: int,
                  width: int, height: int, alpha: bool = True, seek: bool = True,
                  clean: bool = False, select: str = "", trim: float = 0.0,
                  ground: str = "#000000", chrome: str | None = None,
-                 settle_ms: int = 1200, start: int = 0) -> dict:
+                 settle_ms: int = 1200, start: int = 0,
+                 strict_positions: bool = True) -> dict:
     if not shutil.which("node"):
         raise MediaError("node is required for the capture step")
     if not CAPTURE.exists():
@@ -46,4 +47,13 @@ def capture_page(page: str | Path, out_dir: str | Path, frames: int, fps: int,
     report = json.loads(lines[-1])
     if not report.get("ok"):
         raise MediaError(f"capture failed: {report.get('error')}")
+    # A frame with an object whose position resolved to nothing is a frame that is
+    # missing something, however clean the rest of the report looks. It fails here,
+    # naming the objects, unless the caller asked to look at the frame anyway.
+    unresolved = report.get("unresolved_ids") or []
+    if unresolved and strict_positions:
+        raise MediaError(
+            f"{len(unresolved)} object(s) resolved to a position that is not a number and "
+            f"are not on the frame: {', '.join(unresolved)}. The frame was written to "
+            f"{out_dir}; a property that resolves to nothing is a build defect, not a look.")
     return report

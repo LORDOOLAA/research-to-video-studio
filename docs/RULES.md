@@ -27,6 +27,11 @@ picture.
 | A camera move keyed to a word resolves, or the build refuses | `adapters/clock.check_cues` | **artifact** | refuses the build |
 | Legible things are screen space, and screen-space text gets a backing plate | `adapters/act.screen_overlap` | **artifact** | geometry from the act, not from the frame |
 | A mark that summarises a body differs from it in tone | `adapters/act.mark_contrast` | **artifact** and **frame** | `trace_contrast` measures 3.36:1 from the pixels of the final frame |
+| A word is a word: a text value binds only when it is written `=…` | `spec/build._text_value` | **artifact** | a label that is exactly a datum's name refuses and names both ways out |
+| A constant is held: a track with one keyframe reads its value | page `trackAt` | **artifact** | a single key used to be skipped, so the figure was never drawn |
+| A figure is written to its format, in the builder and in the page alike | `adapters/act.format_number`, page `r2vFormat` | **artifact** | 0.9964 with scale 100, decimals 1 and a % suffix is 99.6% in both |
+| at, along and turn are geometry, not bindings | `adapters/act.check_measures` | **artifact** | refuses a measure that is not a finite number, at expand and at the page |
+| Nothing that resolves to nothing renders as a success | page `__unresolved`, `tools/capture_frames.mjs`, `adapters/capture.capture_page` | **artifact** | the capture fails and names the objects whose position is not a number |
 | A resolve keeps its ground: the source stays as the ground and the two share an edge | ADR 0006, `adapters/act.check_resolves` | **artifact** | refuses the build: a member gone before the resolver arrives, or any resolver point more than 2.0 from the nearest member's box |
 | The camera answers a question: after a push, something entered, something left, or the emptiness is the point | ADR 0006, act model docstring | **none** | a judgement, and it stays one |
 | The counter equals what is on screen | act model docstring | **frame** and artifact | `qa/act_frames.cells_in_frame` counts bodies; it found 122 in the final frame against a declared 122 |
