@@ -102,6 +102,9 @@ demonstration, built on the scene model the act replaces.
   stops; nothing is uploaded.
 - **[`docs/STATUS.md`](docs/STATUS.md) lists exactly what has been executed** and what
   has only been read. Nothing here is labelled production-ready that has not been run.
+- **[`docs/CAPABILITIES.md`](docs/CAPABILITIES.md) is the one page to read when a scene
+  will not build**: every capability the spec can express, the spelling that works, and
+  the refusal that guards it.
 
 ## Adding a visual engine
 
