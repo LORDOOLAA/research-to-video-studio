@@ -366,7 +366,9 @@ def _pairs_card(canvas, content, identity, width, height, font, ink, dim, accent
     if eyebrow:
         canvas.add(_text(left, y, str(eyebrow).upper(), small, dim, font),
                    label=str(eyebrow), start=next_time())
-        y += round(small * 1.9)
+        # Clear the headline's ascent, not just the eyebrow's size: at 1.9x the
+        # eyebrow the two baselines were close enough for the caps to touch.
+        y += round(small * 1.4 + headline * 0.95)
     title = content.get("title")
     if title:
         for part in _wrap(str(title), max(16, int((right - left) / (headline * 0.50)))):
