@@ -73,12 +73,83 @@ def _interp(keys: list[dict], t: float, fields: tuple[str, ...]) -> dict:
     return {field: float(ordered[-1].get(field, 0.0)) for field in fields}
 
 
+def _text_box(obj: dict) -> tuple[float, float, float, float]:
+    size = float(obj.get("size", 24))
+    text = str(obj.get("text", ""))
+    width = size * 0.62 * max(1, len(text))
+    height = size * 1.1
+    x = float(obj.get("x", 0))
+    y = float(obj.get("y", 0)) - height * 0.78
+    return x, y, width, height
+
+
+def screen_overlap(act: dict, width: int, height: int, samples: int = 12,
+                   sliver: float = 0.005) -> list[str]:
+    """Screen-space text without a backing must not sit on top of the world.
+
+    The rule the act model needs: what must stay legible is in screen space and
+    never enters the camera transform, and what is being examined is in world space.
+    A camera can then push to 2.6x without the counter landing on the object. This
+    check is what makes the rule enforceable rather than a habit: an unbacked
+    screen-space label that the world runs underneath fails the build.
+    """
+    duration = float(act.get("duration_s") or 0.0)
+    camera = act.get("camera") or []
+    problems: list[str] = []
+    screen_text = [obj for obj in act.get("objects", [])
+                   if obj.get("type") == "text" and obj.get("space") == "screen"
+                   and obj.get("backing") is False]
+    if not screen_text:
+        return problems
+    world = [obj for obj in act.get("objects", []) if obj.get("space") != "screen"]
+    for index in range(samples):
+        when = duration * (index + 0.5) / samples
+        cam = _interp(camera, when, ("x", "y", "zoom"))
+        zoom = cam.get("zoom", 1.0) or 1.0
+        tx = width / 2 - cam.get("x", 0.0) * zoom
+        ty = height / 2 - cam.get("y", 0.0) * zoom
+        boxes = []
+        for obj in world:
+            if obj.get("born", 0) > when or obj.get("dies", duration) <= when:
+                continue
+            if obj.get("type") == "circle":
+                cx, cy = float(obj.get("x", 0)) * zoom + tx, float(obj.get("y", 0)) * zoom + ty
+                r = float(obj.get("r", 6)) * zoom
+                boxes.append((cx - r, cy - r, 2 * r, 2 * r))
+            elif obj.get("type") == "line":
+                x1, y1 = float(obj.get("x1", 0)) * zoom + tx, float(obj.get("y1", 0)) * zoom + ty
+                x2, y2 = float(obj.get("x2", 0)) * zoom + tx, float(obj.get("y2", 0)) * zoom + ty
+                boxes.append((min(x1, x2), min(y1, y2), abs(x2 - x1) + 2, abs(y2 - y1) + 2))
+            elif obj.get("type") == "rect":
+                boxes.append((float(obj.get("x", 0)) * zoom + tx, float(obj.get("y", 0)) * zoom + ty,
+                              float(obj.get("w", 0)) * zoom, float(obj.get("h", 0)) * zoom))
+        for label in screen_text:
+            lx, ly, lw, lh = _text_box(label)
+            covered = 0.0
+            for bx, by, bw, bh in boxes:
+                ox = max(0.0, min(lx + lw, bx + bw) - max(lx, bx))
+                oy = max(0.0, min(ly + lh, by + bh) - max(ly, by))
+                covered += ox * oy
+            share = min(1.0, covered / max(1.0, lw * lh))
+            if share > sliver:
+                problems.append(
+                    f"{label.get('id', '?')}: screen-space text is {share:.0%} covered by world "
+                    f"objects at t={when:.1f}s - give it a backing plate or move it into the world"
+                )
+                break
+    return problems
+
+
 def build_act_page(act: dict, identity: dict, width: int, height: int,
-                   scale: float = 1.0) -> tuple[str, dict]:
+                   scale: float = 1.0, strict: bool = True) -> tuple[str, dict]:
     """One self-contained page for the whole act. ``window.seek(t)`` renders any moment."""
     problems = check_provenance(act)
     if problems:
         raise ActError("the act's objects do not match their sources:\n  " + "\n  ".join(problems))
+    if strict:
+        overlaps = screen_overlap(act, width, height)
+        if overlaps:
+            raise ActError("the act's screen space is not legible:\n  " + "\n  ".join(overlaps))
 
     objects = act.get("objects") or []
     duration = float(act.get("duration_s") or 0.0)
@@ -117,6 +188,15 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
                 f'height="{float(obj.get("h", 100)):.1f}" rx="{float(obj.get("rx", 0)):.1f}" '
                 f'fill="{obj.get("fill", accent)}" opacity="0"/>')
         else:
+            if obj.get("space") == "screen" and obj.get("backing") is not False:
+                # Legible text needs a ground of its own: the world may be moving
+                # under it, and a numeral over a mesh is unreadable at 2.6x.
+                box_w = float(obj.get("size", 24)) * 0.62 * max(1, len(str(obj.get("text", ""))))
+                box_h = float(obj.get("size", 24)) * 1.35
+                parts.append(
+                    f'<rect id="{oid}__backing" x="{float(obj.get("x", 0)) - 12:.1f}" '
+                    f'y="{float(obj.get("y", 0)) - box_h * 0.82:.1f}" '
+                    f'width="{box_w + 24:.1f}" height="{box_h:.1f}" fill="{ground}" opacity="0"/>')
             parts.append(
                 f'<text id="{oid}" x="{float(obj.get("x", 0)):.1f}" '
                 f'y="{float(obj.get("y", 0)):.1f}" font-family="{font}" '
@@ -187,6 +267,8 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
       p = p * p * (3 - 2 * p);
       if (t >= dies) p = 0;
       el.setAttribute('opacity', p.toFixed(3));
+      const backing = document.getElementById(obj.id + '__backing');
+      if (backing) backing.setAttribute('opacity', p.toFixed(3));
       // A property that changes over the act is a transition, not a new object.
       for (const key of ['x', 'y', 'r', 'text', 'fill']) {{
         const from = obj['from_' + key], to = obj['to_' + key];
