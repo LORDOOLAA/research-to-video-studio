@@ -183,19 +183,57 @@ def spoken_numbers(text: str) -> list[str]:
     return found
 
 
+def _data_claims(value, key: str = "") -> set[str]:
+    """Claim ids a picture declares its numbers come from."""
+    found: set[str] = set()
+    if isinstance(value, dict):
+        declared = value.get("data_claim")
+        if isinstance(declared, str) and declared.strip():
+            found.add(declared.strip())
+        for name, item in value.items():
+            found |= _data_claims(item, name)
+    elif isinstance(value, list):
+        for item in value:
+            found |= _data_claims(item, key)
+    return found
+
+
+def _walk_data(value, key: str = ""):
+    """Like _walk, but a subtree that declares a data_claim is that claim's data."""
+    if isinstance(value, dict):
+        if isinstance(value.get("data_claim"), str) and value["data_claim"].strip():
+            return
+        for name, item in value.items():
+            yield from _walk_data(item, name)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _walk_data(item, key)
+    elif isinstance(value, (str, int, float)) and key not in LAYOUT_KEYS:
+        yield value
+
+
 def number_binding(scenes: list[dict], ledger: dict, storyboard: list[dict] | None = None) -> dict:
     """Which spoken or visible numbers no cited claim can account for."""
     claims = {claim["id"]: claim for claim in ledger.get("claims", [])}
     on_screen = {}
+    declared: dict[str, set[str]] = {}
     for scene in storyboard or []:
         content = (scene.get("visual") or {}).get("content") or {}
-        on_screen[scene.get("id")] = " ".join(str(value) for value in _walk(content))
+        # A chart plots a computed series: its sixty numbers are one computation,
+        # not sixty assertions. The picture declares which claim produced them, and
+        # that claim has to be one the scene actually cites.
+        on_screen[scene.get("id")] = " ".join(str(value) for value in _walk_data(content))
+        declared[scene.get("id")] = _data_claims(content)
     unbound, checked = [], 0
     for scene in scenes:
         cited = [claims[cid] for cid in scene.get("claim_ids") or [] if cid in claims]
         accepted: set[str] = set()
         for claim in cited:
             accepted |= _accepted_numbers(claim)
+        cited_ids = {claim["id"] for claim in cited}
+        for name in sorted(declared.get(scene.get("id"), set()) - cited_ids):
+            unbound.append(f"{scene.get('id', '?')}: the picture says its numbers come from "
+                           f"{name!r}, which this scene does not cite")
         text = " ".join([str(scene.get("narration", "")), on_screen.get(scene.get("id"), "")])
         for found in spoken_numbers(text):
             checked += 1
