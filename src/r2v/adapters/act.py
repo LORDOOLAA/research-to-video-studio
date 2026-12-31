@@ -633,6 +633,53 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
     return value;
   }}
 
+  // A value at a point on a series: walk the polyline by fraction of its length, take the
+  // point there, and optionally step along the tangent - which is what a tangent line and
+  // an arrow head both are.
+  function sampleValue(id, at, field, along, turn) {{
+    const series = OBJECTS_BY_ID[id];
+    if (!series || !series.points || series.points.length < 2) return undefined;
+    const pts = series.points;
+    const lengths = [];
+    let total = 0;
+    for (let i = 0; i < pts.length - 1; i += 1) {{
+      const d = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
+      lengths.push(d);
+      total += d;
+    }}
+    if (!(total > 0)) return undefined;
+    let want = Math.min(1, Math.max(0, at == null ? 0 : at)) * total;
+    let index = 0;
+    while (index < lengths.length - 1 && want > lengths[index]) {{
+      want -= lengths[index];
+      index += 1;
+    }}
+    const a = pts[index], b = pts[index + 1];
+    const segment = lengths[index] || 1;
+    const q = Math.min(1, Math.max(0, want / segment));
+    const px = a[0] + (b[0] - a[0]) * q, py = a[1] + (b[1] - a[1]) * q;
+    if (field === 'slope') return (b[0] - a[0]) === 0 ? undefined : (b[1] - a[1]) / (b[0] - a[0]);
+    let ux = (b[0] - a[0]) / segment, uy = (b[1] - a[1]) / segment;
+    if (turn) {{
+      const c = Math.cos(turn), s2 = Math.sin(turn);
+      const rx = ux * c - uy * s2;
+      uy = ux * s2 + uy * c;
+      ux = rx;
+    }}
+    const step = along || 0;
+    return (field === 'x' ? px : py) + step * (field === 'x' ? ux : uy);
+  }}
+
+  // A property may be a plain value, a keyframe track, an anchor into another object, or a
+  // sample of a series. One resolver, so a new source of a value is one function.
+  function resolveProperty(declared, t) {{
+    if (!declared || typeof declared !== 'object') return declared;
+    if (declared.anchor) return valueOf(declared.anchor, declared.field, t, []);
+    if (declared.sample) return sampleValue(declared.sample, declared.at, declared.field,
+                                            declared.along, declared.turn);
+    return declared;
+  }}
+
   window.seek = function (t) {{
     CLIPPED = 0;
     CLAMPED = 0;
@@ -691,21 +738,23 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
           el_.setAttribute(attr, at);
         }}
       }}
-      // A property that is an anchor is resolved here, because it is not a track: its
-      // value belongs to another object and only exists once that object has a time.
+      // A property that resolves to something else - another object's position, or a
+      // point on a series - is written here, because it is not a track: its value only
+      // exists once the frame has a time.
       for (const key of Object.keys(obj)) {{
         const declared = obj[key];
-        if (!(declared && typeof declared === 'object' && declared.anchor)) continue;
-        const resolved = valueOf(declared.anchor, declared.field, t, []);
+        if (!(declared && typeof declared === 'object'
+              && (declared.anchor || declared.sample))) continue;
+        const resolved = resolveProperty(declared, t);
         if (typeof resolved !== 'number') continue;
         const attr = ATTR[key] || key;
         if (!(threeD && (key === 'x' || key === 'y' || key === 'r')))
           el_.setAttribute(attr, resolved.toFixed(2));
       }}
       if (threeD) {{
-        const px = (obj.x && obj.x.anchor) ? valueOf(obj.x.anchor, obj.x.field, t, []) : bx;
-        const py = (obj.y && obj.y.anchor) ? valueOf(obj.y.anchor, obj.y.field, t, []) : by;
-        const pr = (obj.r && obj.r.anchor) ? valueOf(obj.r.anchor, obj.r.field, t, []) : br;
+        const px = (obj.x && typeof obj.x === 'object') ? resolveProperty(obj.x, t) : bx;
+        const py = (obj.y && typeof obj.y === 'object') ? resolveProperty(obj.y, t) : by;
+        const pr = (obj.r && typeof obj.r === 'object') ? resolveProperty(obj.r, t) : br;
         const point = deformed(obj, t, px, py);
         const screen = project(point, cam);
         if (!screen) {{ el_.setAttribute('opacity', 0); CLIPPED += 1; continue; }}

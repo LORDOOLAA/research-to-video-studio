@@ -283,7 +283,10 @@ def check_narration(spec: dict, narration: dict) -> None:
 
 DESIGN_FIELDS = ("x", "y", "w", "h", "r", "rx", "size", "width", "opacity", "weight",
                  "stroke-width", "from_at", "to_at", "born", "dies", "zoom", "t",
-                 "from_r", "to_r", "from_width", "to_width", "points")
+                 "from_r", "to_r", "from_width", "to_width", "points",
+                 # where on a series a sample sits, and how far along its tangent a
+                 # mark reaches: geometry the scene chooses, like a stroke width
+                 "at", "along", "turn")
 
 
 def check_literals(spec: dict) -> list[str]:
@@ -574,6 +577,52 @@ def check_anchors(objects: list[dict]) -> list[str]:
     return problems
 
 
+def check_samples(objects: list[dict]) -> list[str]:
+    """A sample names a series and a place on it, and both have to exist.
+
+    The tangent at a sample of a traced curve is a line whose four numbers come from one
+    place on one polyline. The ways it can be wrong are all on the declaration: the series
+    is not there, it is not a series, the place is outside it, or the series itself moves
+    and this shape has no spelling yet for sampling something that moves.
+    """
+    problems: list[str] = []
+    by_id = {obj.get("id"): obj for obj in objects}
+    for obj in objects:
+        for key, value in obj.items():
+            if not (isinstance(value, dict) and "sample" in value):
+                continue
+            name = value.get("sample")
+            series = by_id.get(name)
+            if series is None:
+                problems.append(f"{obj.get('id')}.{key}: samples {name!r}, which is not an object "
+                                f"in this act")
+                continue
+            points = series.get("points")
+            if not points or len(points) < 2:
+                problems.append(f"{obj.get('id')}.{key}: samples {name!r}, which is a "
+                                f"{series.get('type')} with no points to sample. A sample needs a "
+                                f"polyline of at least two points.")
+                continue
+            if "points" in (series.get("keys") or {}):
+                problems.append(f"{obj.get('id')}.{key}: samples {name!r}, whose points are keyed. "
+                                f"Sampling a series that moves has no spelling yet, so this refuses "
+                                f"rather than sampling the shape it started as.")
+                continue
+            at = value.get("at")
+            if not isinstance(at, (int, float)):
+                problems.append(f"{obj.get('id')}.{key}: samples {name!r} at {at!r}, which is not a "
+                                f"place on it. 'at' is a fraction of the series' length, 0 to 1.")
+                continue
+            if not 0.0 <= float(at) <= 1.0:
+                problems.append(f"{obj.get('id')}.{key}: samples {name!r} at {at}, which is outside "
+                                f"it. 'at' is a fraction of the series' length, 0 to 1.")
+            field = value.get("field", "x")
+            if field not in ("x", "y", "slope"):
+                problems.append(f"{obj.get('id')}.{key}: samples {name!r} for {field!r}. A sample "
+                                f"gives x, y or slope.")
+    return problems
+
+
 def expand(spec: dict, narration: dict) -> dict:
     """Turn a declaration into an act, with every number resolved."""
     from ..adapters.act import FADE_S, cue_onset, source_hash
@@ -740,6 +789,9 @@ def expand(spec: dict, narration: dict) -> dict:
     problems = check_anchors(objects)
     if problems:
         raise SpecError("the act's anchors do not resolve:\n  " + "\n  ".join(problems))
+    problems = check_samples(objects)
+    if problems:
+        raise SpecError("the act's samples do not resolve:\n  " + "\n  ".join(problems))
     camera = _camera(spec, names, plan, duration)
     depth_centre = _depth_centre(objects)
     for key in camera:
@@ -835,6 +887,15 @@ def _object(template: dict, scope: dict, plan: dict, duration: float) -> dict:
             anchor = dict(value)
             anchor["anchor"] = _interpolate_expr(str(anchor["anchor"]), scope)
             obj[key] = anchor
+            continue
+        if isinstance(value, dict) and "sample" in value:
+            # A value at a point on a series: "the tangent at this sample of the curve".
+            # The series is named like an anchor's target, so a collection may write it.
+            sample = dict(value)
+            sample["sample"] = _interpolate_expr(str(sample["sample"]), scope)
+            if isinstance(sample.get("at"), str) and is_binding(sample["at"], scope):
+                sample["at"] = evaluate(sample["at"], scope)
+            obj[key] = sample
             continue
         if isinstance(value, str) and is_binding(value, scope):
             obj[key] = evaluate(value, scope)
