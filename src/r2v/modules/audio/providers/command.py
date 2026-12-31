@@ -41,12 +41,25 @@ class CommandProvider:
         out.parent.mkdir(parents=True, exist_ok=True)
         text_file = out.with_suffix(".txt")
         text_file.write_text(text, encoding="utf-8")
-        command = self.template.format(text_file=shlex.quote(str(text_file)),
-                                       out=shlex.quote(str(out)), voice=voice, speed=speed)
-        proc = subprocess.run(command, shell=True, capture_output=True, text=True)
+        # No shell. The template is split into argv and each placeholder is
+        # substituted into a single argument, so a voice name or a path can never
+        # become a second command. A "< file" redirect is honoured explicitly
+        # because the documented piper example uses one.
+        tokens = shlex.split(self.template.format(text_file=str(text_file), out=str(out),
+                                                 voice=voice, speed=speed))
+        stdin = subprocess.DEVNULL
+        if "<" in tokens:
+            index = tokens.index("<")
+            stdin = open(tokens[index + 1], "rb")  # noqa: SIM115 - closed below
+            tokens = tokens[:index] + tokens[index + 2:]
+        try:
+            proc = subprocess.run(tokens, stdin=stdin, capture_output=True, text=True)
+        finally:
+            if stdin is not subprocess.DEVNULL:
+                stdin.close()
         if proc.returncode != 0 or not out.exists():
             raise RuntimeError(
-                f"voice command failed ({proc.returncode}): {proc.stderr[-400:] or command}"
+                f"voice command failed ({proc.returncode}): {proc.stderr[-400:] or ' '.join(tokens)}"
             )
         if out.suffix.lower() != ".wav":
             from ....core.media import run

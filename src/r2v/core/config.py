@@ -108,10 +108,39 @@ ENV_MAP = {
     "R2V_TEARDOWN_ROOT": "engines.roots.teardown",
 }
 
+# Settings that name a path or a command to execute are not policy: they decide
+# what this machine runs. A channel that arrives with a project (a paper, a
+# dataset, someone else's repo) must not be able to set them, so they are read
+# only from the user-level config file and the environment.
+EXECUTION_KEYS = ("engines.roots", "audio.command")
+
 _INT_KEYS = {"video.width", "video.height", "video.fps", "audio.sample_rate",
              "direction.min_font_px", "publish.min_chapters"}
 _FLOAT_KEYS = {"audio.target_lufs", "audio.max_offset_ms", "story.target_minutes",
                "qa.min_motion_fraction"}
+
+
+def user_config_path(env: Mapping[str, str] | None = None) -> Path:
+    """Where this machine's own settings live. Never inside a project."""
+    env = os.environ if env is None else env
+    override = env.get("R2V_USER_CONFIG")
+    if override:
+        return Path(override).expanduser()
+    return Path.home() / ".config" / "r2v" / "config.json"
+
+
+def _present(overlay: dict, keys: tuple[str, ...]) -> list[str]:
+    found = []
+    for key in keys:
+        cursor: Any = overlay
+        for part in key.split("."):
+            if not isinstance(cursor, dict) or part not in cursor:
+                cursor = None
+                break
+            cursor = cursor[part]
+        if cursor not in (None, {}, "", []):
+            found.append(key)
+    return found
 
 
 def _set(data: dict, dotted: str, value: Any) -> None:
@@ -154,25 +183,39 @@ class Config:
         data["channel"] = name
 
         source = None
-        # A channel can live beside the project (a private workspace) or inside
-        # this package (the shipped example). Project-local wins, so a user can
-        # override the example channel without editing the package.
-        candidates = [root / "channels" / name / "channel.json",
-                      Path(__file__).resolve().parents[3] / "channels" / name / "channel.json"]
-        channel_file = next((path for path in candidates if path.exists()), candidates[0])
-        if channel_file.exists():
+        package_channel = Path(__file__).resolve().parents[3] / "channels" / name / "channel.json"
+        project_channel = root / "channels" / name / "channel.json"
+
+        def apply(path: Path, allow_execution: bool) -> None:
+            nonlocal data, source
             try:
-                overlay = read_json(channel_file)
+                overlay = read_json(path)
             except Exception as exc:  # noqa: BLE001 - a broken config must say so
-                raise ConfigError(f"{channel_file} is not valid JSON: {exc}") from exc
+                raise ConfigError(f"{path} is not valid JSON: {exc}") from exc
             if not isinstance(overlay, dict):
-                raise ConfigError(f"{channel_file} must contain a JSON object")
+                raise ConfigError(f"{path} must contain a JSON object")
             overlay.pop("$schema", None)
+            if not allow_execution:
+                forbidden = _present(overlay, EXECUTION_KEYS)
+                if forbidden:
+                    raise ConfigError(
+                        f"{path} sets {', '.join(forbidden)}, which decides what this machine "
+                        f"executes. Move it to the user-level config "
+                        f"({user_config_path(env)}) or an environment variable."
+                    )
             data = deep_merge(data, overlay)
-            source = channel_file
-        elif channel and channel != "example":
+            source = path
+
+        if package_channel.exists():
+            apply(package_channel, allow_execution=False)
+        user_config = user_config_path(env)
+        if user_config.exists():
+            apply(user_config, allow_execution=True)
+        if project_channel.exists():
+            apply(project_channel, allow_execution=False)
+        elif channel and channel != "example" and not package_channel.exists():
             raise ConfigError(
-                f"channel {channel!r} not found: {channel_file} does not exist. "
+                f"channel {channel!r} not found: {project_channel} does not exist. "
                 f"Create it, or omit --channel to use the example channel."
             )
 

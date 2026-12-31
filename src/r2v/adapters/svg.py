@@ -459,9 +459,22 @@ def _derivation(canvas, content, identity, margin, top, width, height, mono_font
         y += _size(identity, 3) * 1.7 + (_size(identity, 1) * 1.2 if note else 0)
 
 
+def _js_json(value) -> str:
+    """JSON that cannot end the script element it is written into.
+
+    A scene label comes from a paper or a script, and a label containing
+    ``</script>`` used to close the element and run whatever followed it, inside
+    a browser started with file access. Escaping the three characters that can
+    start markup keeps the JSON inert whatever the label says.
+    """
+    return (json.dumps(value)
+            .replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+            .replace("\u2028", "\\u2028").replace("\u2029", "\\u2029"))
+
+
 def _page_shell(svg_body: str, elements: list[dict], width: int, height: int, duration: float,
                 progress_fill: str = "#5BC8AF") -> str:
-    schedule = json.dumps(elements)
+    schedule = _js_json(elements)
     return f"""<!doctype html>
 <html><head><meta charset="utf-8"><title>scene</title>
 <style>

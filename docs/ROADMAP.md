@@ -15,6 +15,12 @@ is not available here; *none* = nothing blocks it.
 
 ## Phase A — Audit
 
+- [x] Independent audit of `82f7cb7` reconciled finding by finding in
+      `docs/AUDIT.md` part two: fixed (with the commit), open, or not reproducible
+- [x] Both code-execution probes closed and kept as tests (`tests/unit/test_security.py`)
+- [x] The owner's answers to the audit's eight questions recorded in `docs/DECISIONS.md`
+
+
 - [x] Repository inspected; tree clean at `82f7cb7`; 122 files
 - [x] Baseline suite run: 52 tests, **1 failure found** (a literal colour assertion
       that rotted when the palette changed) — fixed by comparing against the channel file

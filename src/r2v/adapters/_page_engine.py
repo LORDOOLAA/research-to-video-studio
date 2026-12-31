@@ -12,13 +12,32 @@ than failing at render time.
 """
 from __future__ import annotations
 
+import re
 import shutil
+import time
 from pathlib import Path
 
 from ..core.media import run
 from .base import (Capabilities, EnginePlan, ProbeResult, RenderContext, RenderResult,
                    scene_content, scene_duration, scene_kind)
 from .capture import capture_page
+
+
+# A template names a build module inside the engine's own checkout: a plain
+# relative path, no traversal, no absolute path, nothing that a shell or a glob
+# could reinterpret. It is interpolated into a build command, so it is the one
+# scene field that reaches an executable.
+TEMPLATE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_./-]*$")
+
+
+def validate_template(template: str) -> str:
+    text = str(template)
+    if not TEMPLATE_RE.match(text) or ".." in text or text.startswith("/"):
+        raise ValueError(
+            f"content.template {text!r} is not a relative module path inside the engine "
+            f"checkout (letters, digits, _ . / - only, no .. and no leading /)"
+        )
+    return text
 
 
 class PageEngineAdapter:
@@ -63,16 +82,20 @@ class PageEngineAdapter:
 
     def render(self, scene: dict, ctx: RenderContext) -> RenderResult:
         content = scene_content(scene)
-        template = str(content["template"])
+        template = validate_template(content["template"])
         workdir = Path(ctx.workdir) / scene["id"]
         workdir.mkdir(parents=True, exist_ok=True)
         cmd = [part.format(template=template) for part in self.build_cmd]
-        build = run(cmd, cwd=str(self.root), timeout=1800, check=False)
-        page = self._find_page(workdir)
+        started = time.time()
+        # A build that fails must stop the scene: the old code ignored the exit
+        # status and then captured the newest HTML it could find anywhere in the
+        # checkout, which is a stale page wearing this scene's name.
+        build = run(cmd, cwd=str(self.root), timeout=1800, check=True)
+        page = self._find_page(workdir, started)
         if page is None:
             raise RuntimeError(
-                f"{self.id} build produced no page for {template}. "
-                f"stdout: {build.stdout[-400:]} stderr: {build.stderr[-400:]}"
+                f"{self.id} build produced no page for {template} after it started. "
+                f"stdout: {(build.stdout or '')[-400:]} stderr: {(build.stderr or '')[-400:]}"
             )
         duration = scene_duration(scene)
         frames = max(1, int(round(duration * ctx.fps)))
@@ -92,8 +115,13 @@ class PageEngineAdapter:
             workdir=str(workdir),
         )
 
-    def _find_page(self, workdir: Path) -> Path | None:
+    def _find_page(self, workdir: Path, since: float = 0.0) -> Path | None:
+        """The page this build just wrote, and nothing older."""
         if not self.root:
             return None
-        candidates = sorted(self.root.rglob(self.page_hint), key=lambda p: p.stat().st_mtime, reverse=True)
-        return candidates[0] if candidates else None
+        found = [path for base in (workdir, self.root)
+                 for path in base.rglob(self.page_hint)
+                 if path.stat().st_mtime >= since]
+        if not found:
+            return None
+        return max(found, key=lambda path: path.stat().st_mtime)

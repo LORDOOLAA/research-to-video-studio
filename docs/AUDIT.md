@@ -123,3 +123,129 @@ Discovery dedupe and provenance, the evaluation rubric, curriculum closure, the
 claims rules, engine selection, the background contract, the compositor, the
 assembly path, the twelve QA checks, the secret scan, and the demo pipeline. The
 audit changed one test and added documentation; nothing was rebuilt.
+
+# Part two: the independent audit, reconciled
+
+A second audit of this repository was run by another system on 30 December against
+`82f7cb7`, the last commit before this work started, and handed to the owner on the
+morning of 31 December. It is a good audit: it ran things, it labelled what it
+inferred, and two of its findings were code execution.
+
+This section reconciles it. Every finding is classified as **fixed** (with the
+commit), **open** (real, and where it sits in the queue), or **not reproducible**
+(with the command that failed to reproduce it). Nothing here is accepted on the
+auditor's authority and nothing is dismissed because we wrote the code it
+criticises. Where the two audits disagree, both readings are stated.
+
+Reconciled on `main` at the commit that carries this section, with 91 tests and
+`scripts/check_secrets.py` clean.
+
+## 7.1 Security: both probes were real, both are closed
+
+| Probe | Status | Evidence |
+| --- | --- | --- |
+| A project-local `channel.json` setting `engines.roots` executed code | **Fixed** | `Config.load` now refuses `engines.roots` and `audio.command` from any project-local channel and names the user-level config file to move them to. Tests: `test_engine_roots_are_refused_from_a_project_channel`, `test_a_voice_command_is_refused_from_a_project_channel`, `test_the_user_level_config_may_set_them` |
+| A TTS command run with `shell=True` | **Fixed** | The voice provider splits the template into argv and substitutes each placeholder into one argument; a `< file` redirect is honoured explicitly instead of by a shell. Test: `test_a_shell_metacharacter_is_an_argument_not_a_command` |
+| A label containing `</script>` executed inside the capture browser | **Fixed** | Every value embedded in the page is JSON-escaped (`<`, `>`, `&`, U+2028/9) so it cannot end the element. Tests: `test_a_closing_script_tag_stays_inside_the_string`, `test_a_label_with_a_quote_cannot_break_the_json` |
+| The capture browser ran with `--no-sandbox --allow-file-access-from-files` | **Fixed** | File access is gone entirely (the page is one self-contained document); the sandbox is on unless `R2V_NO_SANDBOX=1` says the machine cannot run it. Test: `test_file_access_and_an_unconditional_sandbox_off_are_gone` |
+| `content.template` interpolated into a build command unvalidated | **Fixed** | `validate_template` accepts a relative module path inside the engine checkout and refuses `..`, absolute paths, spaces and shell characters. Tests: `test_paths_outside_the_checkout_are_refused`, `test_a_relative_module_path_is_accepted` |
+| Engine build failures ignored, newest HTML anywhere captured | **Fixed** | The build runs with `check=True`, and the page search accepts only files written after the build started, inside the work directory or the engine root |
+
+The auditor called the file-reading consequence of the script injection inferred
+rather than proven. We treat it as proven for the purpose of the fix: the probe
+executed, and a browser with file access can read what it can execute. The fix
+does not depend on which of the two it was.
+
+## 7.2 Already fixed before this reconciliation
+
+| Finding | Fixed by | Evidence |
+| --- | --- | --- |
+| One of 52 tests fails: `ConfigTests::test_defaults_and_channel_override` expects ground `#0E1116`, gets `#F4F1EA` | `630ec3c` | The assertion compared a literal to a channel that had legitimately changed; it now compares against the channel file. `python3 -m unittest discover -s tests -t .` → `Ran 91 tests`, `OK` |
+| `skills/` documented but absent | `630ec3c` | `skills/r2v-studio/SKILL.md` exists and documents the workflow the README promised |
+| The 200 ms sync error | earlier, before `82f7cb7` | The audit agrees: the test asserts 2 ms and the project reports 0.6 ms |
+| `run.sh` committed without the execute bit (mode 100644) | this commit | It was still 100644 in the index when we checked; `git update-index --chmod=+x` sets it, and `git ls-files -s` now reports 100755 |
+
+## 7.3 Real, and open
+
+Ordered as the owner set the priority, not as the audit listed them.
+
+1. **Nothing binds a spoken number to a ledger value.** The fabrication probe
+   (99% against a ledger value of 50.73%, Einstein in 1912, a cure for insomnia,
+   `verdict: pass` once a bare `{"status": "reproduced"}` record was added) is the
+   most serious finding in either audit, and it is open. The fix is a binding from
+   sentence to claim to quoted span or recorded run, plus a reproduction record
+   that cannot be satisfied by a status field.
+2. **A normal install is broken.** `parents[3]` appears in four places
+   (`capture.py`, `seecode.py`, `svg.py`, `config.py`) and resolves outside the
+   package once installed, so the capture driver, the shipped channel and the
+   schemas are not found. Confirmed by reading the paths; a wheel could not be
+   built in this sandbox (a fresh venv has no setuptools and there is no network),
+   so the failure was not reproduced end to end here. **Open.**
+3. **Nothing goes stale.** `core/artifacts.py` stores no input hashes, so editing a
+   script leaves `qa` done and a rendered video passing. Confirmed by reading the
+   store and by the audit's experiment. **Open.**
+4. **Inputs are silently truncated at 12,000 characters** (`pipeline.py:160`).
+   Confirmed by reading. **Open.**
+5. **`mock` is in the default engine allow-list** (`core/config.py:55`), so a
+   placeholder bar can reach a final video when Chrome is absent. **Open.**
+6. **Manim declares four kinds and draws one.** Its capabilities list
+   `math_derivation, statistical_chart, diagram, neural_architecture`; the adapter
+   emits a single `Text` for every kind but `math_derivation`. It also renders at
+   720p under `-qm` and produced no file without `dvisvgm`. **Open** — the honest
+   short-term fix is to declare only `math_derivation`.
+7. **Non-seekable engines are captured on the wall clock**, about 3x to 6.5x too
+   fast. **Open.**
+8. **Discovery sorts alphabetically** (`pipeline.py:87`) while the stage reports
+   relevance order. **Open.**
+9. **Non-Latin titles collide**: `normalise_title` strips everything outside
+   `[a-z0-9]`, so Cyrillic and Chinese titles both normalise to the empty key and
+   one is dropped. **Open.**
+10. **Old-style arXiv IDs lose their archive prefix**: `rsplit("/", 1)` turns
+    `hep-th/9901001v1` into `9901001v1`, and the link 404s. **Open.**
+11. **OpenAlex needs an API key** since February 2026; the code sends `mailto`
+    only. **Open.**
+12. **`research/extract.py::extract_pdf` is called by nothing.** **Open** (this is
+    the Phase D PDF work already on the roadmap).
+13. **Subtitles are one cue per scene**, holding 12–16 s of narration.
+    **Open** (captions are last in the owner's order).
+14. **Transitions in the storyboard are ignored**; every cut is hard. **Open.**
+15. **Titles do not wrap, and fonts can go to 16 px** against a declared 24 px
+    floor, because the typography check compares the configuration with itself.
+    **Open.**
+16. **Several declared settings are never read** (`qa.require_claim_traceability`,
+    `audio.max_offset_ms`, `identity.safe_area`). **Open.**
+17. **No approval state on any artifact.** **Open**, and it is the mechanism the
+    owner's human gates need.
+18. **Documentation that does not match the code**: `docs/architecture.md` says the
+    licence decision is Apache-2.0 while `LICENSE` is MIT; it describes stages
+    (`sound`, `publish`), `narrative.json`, an HTTP TTS provider, a render cache
+    and a `.env` loader that do not exist; `SECURITY.md` says the scanner checks
+    credential file names when it checks content patterns and absolute home paths.
+    **Open** (Phase F).
+
+## 7.4 Not reproducible on current `main`
+
+- **"51 of 52 tests pass."** Current `main` runs 91 tests with no failures. The one
+  the auditor saw is the colour assertion fixed in `630ec3c`.
+- **"The demo renders 1920x1080."** True, and not the state we held: our demo
+  project was configured 1280x720 at 24 fps for speed. Both are true statements
+  about different project files; the re-render to the channel's native 1080p30 is
+  in progress and is not claimed as done.
+- **"The manifest `{"status": "reproduced"}` is accepted."** Reproduced and still
+  true: `9bbd6ca` added a cross-artifact submission gate that checks coverage and
+  cross-references, but it does not require a reproduction record to carry code,
+  environment, seed or output. Classified open above rather than fixed.
+
+## 7.5 What the two audits agree on
+
+Both audits, run independently a day apart, found the same three things: the
+quality gate cannot distinguish a true sentence from a false one, the cognitive
+stages are prompt generators and should be labelled as such rather than dressed
+up, and the scene model is too thin to express an explanation that moves. That
+agreement is worth more than either report: it is the shape of the real work, and
+it is why the video path outranks the feature path.
+
+The auditor's business point is recorded too: platforms withhold monetisation from
+templated, mass-produced video, so original visuals and a real explanation are a
+requirement rather than polish. The owner said the same thing from the other
+direction on the night of 30 December.

@@ -53,11 +53,19 @@ mkdirSync(outDir, { recursive: true });
 
 const url = /^https?:/.test(src) ? src : pathToFileURL(path.resolve(src)).href;
 const port = 9300 + Math.floor(Math.random() * 400);
-const chrome = spawn(opt.chrome, [
+// The browser is a rendering surface for text that may come from a paper, so it
+// gets the least privilege that still works. --allow-file-access-from-files is
+// gone: the page is one self-contained document and never needs to read a sibling
+// file. The sandbox stays on unless a caller says the machine cannot run it
+// (a root container is the usual reason), because a page that does escape its
+// element then reaches a sandboxed renderer instead of the user's home.
+const chromeArgs = [
   "--headless=new", `--remote-debugging-port=${port}`, "--disable-gpu", "--hide-scrollbars",
-  "--no-sandbox", "--allow-file-access-from-files", "--font-render-hinting=none",
+  "--font-render-hinting=none", "--disable-extensions", "--disable-background-networking",
   `--window-size=${opt.width},${opt.height}`, "about:blank",
-], { stdio: ["ignore", "ignore", "pipe"] });
+];
+if (process.env.R2V_NO_SANDBOX === "1") chromeArgs.splice(4, 0, "--no-sandbox");
+const chrome = spawn(opt.chrome, chromeArgs, { stdio: ["ignore", "ignore", "pipe"] });
 let chromeErr = "";
 chrome.stderr.on("data", (chunk) => { chromeErr += chunk.toString(); });
 
