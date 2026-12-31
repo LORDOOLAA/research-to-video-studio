@@ -299,14 +299,23 @@ def _timing(spec: dict, narration: dict) -> dict:
     return plan
 
 
-def word_time(plan: dict, scene_id: str, word: str) -> float:
+def word_time(plan: dict, scene_id: str, word: str, occurrence: int = 1) -> float:
+    """The n-th time a word is spoken, because a repeated word is two moments.
+
+    "the" appears twice in the descent's narration and the two are different instants; a
+    cue with no occurrence would silently land on the first, which is the stale-artifact
+    failure in miniature.
+    """
     for scene in plan["scenes"]:
         if scene["id"] != scene_id:
             continue
-        for entry in scene["words"]:
-            if entry["word"] == word:
-                return round(scene["start_s"] + scene["lead_s"] + float(entry["start_s"]), 3)
-    raise SpecError(f"{word!r} is not spoken in {scene_id}")
+        matches = [entry for entry in scene["words"] if entry["word"] == word]
+        if not matches:
+            raise SpecError(f"{word!r} is not spoken in {scene_id}")
+        if occurrence < 1 or occurrence > len(matches):
+            raise SpecError(f"{word!r} is spoken {len(matches)} time(s) in {scene_id}, not {occurrence}")
+        return round(scene["start_s"] + scene["lead_s"] + float(matches[occurrence - 1]["start_s"]), 3)
+    raise SpecError(f"no scene {scene_id!r}")
 
 
 def expand(spec: dict, narration: dict) -> dict:
@@ -449,6 +458,21 @@ def _object(template: dict, scope: dict, plan: dict, duration: float) -> dict:
     for key, value in template.items():
         if key in ("id", "kind", "in", "born", "dies", "source", "live_count_of"):
             continue
+        if isinstance(value, dict) and "keys" in value:
+            # The shape the other implementation wrote: a property is an object holding a
+            # keyframe list, and a keyframe is a named time and a named value. Accepting
+            # both spellings costs nothing and keeps one mechanism in the act.
+            track = []
+            for point in value["keys"]:
+                when = point["t"]
+                if isinstance(when, str):
+                    when = evaluate(when, scope) if is_binding(when, scope) else float(when)
+                amount = point["v"]
+                if isinstance(amount, str):
+                    amount = evaluate(amount, scope) if is_binding(amount, scope) else float(amount)
+                track.append([round(float(when), 3), amount])
+            obj.setdefault("keys", {})[key] = track
+            continue
         if key == "keys":
             # A property as a list of keyframes: [[time, value], ...], where either side
             # may be a binding. A from/to pair is the two-keyframe case, so a spec may
@@ -517,14 +541,23 @@ def _object(template: dict, scope: dict, plan: dict, duration: float) -> dict:
 
 
 def _camera(spec: dict, names: dict, plan: dict, duration: float) -> list[dict]:
+    from ..adapters.act import cue_onset
+
     keys = []
     for key in spec.get("camera") or []:
+        key_scene = key.get("scene") or (plan["scenes"][0]["id"] if plan["scenes"] else "")
         entry = {}
+        word = key.get("t_word")
+        if word:
+            # One mechanism in the act: t_word is rewritten into a cue rather than kept
+            # as a second way for the page to place a camera key.
+            key = {k: v for k, v in key.items() if k not in ("t_word", "scene")}
+            entry["t"] = round(cue_onset(word_time(plan, key_scene, word,
+                                                   int(key.get("occurrence", 1)))), 3)
+        key_scene = key.get("scene")
         for field, value in key.items():
-            if field in ("t_word", "scene"):
-                raise SpecError(
-                    "a camera key uses t_word/scene; express it as t: \"cue('scene', 'word')\" "
-                    "so there is one timing mechanism rather than two")
+            if field == "scene":
+                continue
             entry[field] = evaluate(value, names) if isinstance(value, str) and is_binding(value, names) else value
         keys.append(entry)
     return keys

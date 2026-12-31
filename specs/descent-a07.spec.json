@@ -1,0 +1,256 @@
+{
+  "spec_version": 2,
+  "id": "descent-a07-ideal",
+  "title": "One weight, rolling downhill",
+  "world": {
+    "width": 2400,
+    "height": 1500
+  },
+  "palette": {
+    "ink": "#E8E6E1",
+    "dim": "#6E767E",
+    "accent": "#E0A24B",
+    "ground": "#0C1014"
+  },
+  "data": {
+    "loss": [
+      1.0,
+      0.66,
+      0.44,
+      0.3,
+      0.21,
+      0.155,
+      0.118,
+      0.094,
+      0.079,
+      0.069,
+      0.062,
+      0.058
+    ],
+    "synthetic": true,
+    "note": "a decaying path, not a training log"
+  },
+  "timing": {
+    "lead_s": 0.25,
+    "fps": 30,
+    "dwell_s": {
+      "a07": 1.0
+    }
+  },
+  "ideas": {
+    "a07": "each step moves the weights downhill"
+  },
+  "collections": {
+    "steps": {
+      "over": "loss",
+      "as": "i"
+    },
+    "after_first": {
+      "over": "loss",
+      "as": "i",
+      "where": "i > 0"
+    }
+  },
+  "objects": [
+    {
+      "id": "ball",
+      "kind": "circle",
+      "r": 16,
+      "fill": "palette.accent",
+      "x": {
+        "keys": [
+          {
+            "t": "cue('a07', 'each')",
+            "v": "260"
+          },
+          {
+            "t": "cue('a07', 'step')",
+            "v": "388"
+          },
+          {
+            "t": "cue('a07', 'changes')",
+            "v": "516"
+          },
+          {
+            "t": "cue('a07', 'every')",
+            "v": "644"
+          },
+          {
+            "t": "cue('a07', 'weight')",
+            "v": "772"
+          },
+          {
+            "t": "cue('a07', 'a')",
+            "v": "900"
+          },
+          {
+            "t": "cue('a07', 'little')",
+            "v": "1028"
+          },
+          {
+            "t": "cue('a07', 'in')",
+            "v": "1156"
+          },
+          {
+            "t": "cue('a07', 'the')",
+            "v": "1284"
+          },
+          {
+            "t": "cue('a07', 'direction')",
+            "v": "1412"
+          },
+          {
+            "t": "cue('a07', 'that')",
+            "v": "1540"
+          },
+          {
+            "t": "cue('a07', 'makes')",
+            "v": "1668"
+          },
+          {
+            "t": "cue('a07', 'the')",
+            "v": "1796",
+            "occurrence": 2
+          },
+          {
+            "t": "cue('a07', 'loss')",
+            "v": "1924"
+          }
+        ]
+      },
+      "y": {
+        "keys": [
+          {
+            "t": "cue('a07', 'each')",
+            "v": "940"
+          },
+          {
+            "t": "cue('a07', 'step')",
+            "v": "722.4"
+          },
+          {
+            "t": "cue('a07', 'changes')",
+            "v": "581.6"
+          },
+          {
+            "t": "cue('a07', 'every')",
+            "v": "492.0"
+          },
+          {
+            "t": "cue('a07', 'weight')",
+            "v": "434.4"
+          },
+          {
+            "t": "cue('a07', 'a')",
+            "v": "399.2"
+          },
+          {
+            "t": "cue('a07', 'little')",
+            "v": "375.5"
+          },
+          {
+            "t": "cue('a07', 'in')",
+            "v": "360.2"
+          },
+          {
+            "t": "cue('a07', 'the')",
+            "v": "350.6"
+          },
+          {
+            "t": "cue('a07', 'direction')",
+            "v": "344.2"
+          },
+          {
+            "t": "cue('a07', 'that')",
+            "v": "339.7"
+          },
+          {
+            "t": "cue('a07', 'makes')",
+            "v": "337.1"
+          },
+          {
+            "t": "cue('a07', 'the')",
+            "v": "337.1",
+            "occurrence": 2
+          },
+          {
+            "t": "cue('a07', 'loss')",
+            "v": "337.1"
+          }
+        ]
+      },
+      "source": "the weight, at each step"
+    },
+    {
+      "id": "trail_{i}",
+      "kind": "circle",
+      "in": "steps",
+      "x": "260 + i * 128",
+      "y": "300 + loss[i] * 640",
+      "r": 7,
+      "fill": "palette.accent",
+      "opacity": {
+        "keys": [
+          {
+            "t": "cue('a07', 'each') + i * 0.34",
+            "v": "0.95"
+          },
+          {
+            "t": "cue('a07', 'each') + i * 0.34 + 0.9",
+            "v": "0.30"
+          }
+        ]
+      },
+      "source": "where the weight has been, {i}"
+    },
+    {
+      "id": "title",
+      "kind": "text",
+      "x": 74,
+      "y": 300,
+      "size": 84,
+      "fill": "palette.ink",
+      "space": "screen",
+      "text": "every weight",
+      "born": 0.3,
+      "source": "title"
+    },
+    {
+      "id": "sub",
+      "kind": "text",
+      "x": 76,
+      "y": 380,
+      "size": 40,
+      "fill": "palette.dim",
+      "space": "screen",
+      "text": "downhill, every step",
+      "born": 1.1,
+      "source": "subtitle"
+    }
+  ],
+  "camera": [
+    {
+      "t": 0.0,
+      "x": 1150,
+      "y": 620,
+      "zoom": 0.86
+    },
+    {
+      "t_word": "smaller",
+      "scene": "a07",
+      "x": 1150,
+      "y": 640,
+      "zoom": 0.94
+    }
+  ],
+  "provenance": {
+    "loss": {
+      "class": "synthetic",
+      "locator": "a decaying path, 12 steps; declared synthetic in the scene itself, not a training log"
+    }
+  },
+  "narration": {
+    "path": "examples/learning-world/descent-narration.json",
+    "sha256": ""
+  }
+}

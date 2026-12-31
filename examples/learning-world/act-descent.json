@@ -1,0 +1,563 @@
+{
+ "id": "descent-a07-ideal",
+ "duration_s": 7.5333,
+ "world": {
+  "width": 2400,
+  "height": 1500
+ },
+ "synthetic_data": true,
+ "scenes": [
+  {
+   "id": "a07",
+   "start_s": 0.0,
+   "end_s": 7.5333,
+   "idea": "each step moves the weights downhill",
+   "frames": 226
+  }
+ ],
+ "camera": [
+  {
+   "t": 0.0,
+   "x": 1150,
+   "y": 620,
+   "zoom": 0.86
+  },
+  {
+   "t": 5.98,
+   "x": 1150,
+   "y": 640,
+   "zoom": 0.94
+  }
+ ],
+ "narration": {
+  "scenes": [
+   {
+    "id": "a07",
+    "text": "each step changes every weight a little in the direction that makes the loss smaller",
+    "words": [
+     {
+      "word": "each",
+      "start_s": 0.15,
+      "end_s": 0.51
+     },
+     {
+      "word": "step",
+      "start_s": 0.57,
+      "end_s": 0.93
+     },
+     {
+      "word": "changes",
+      "start_s": 0.99,
+      "end_s": 1.35
+     },
+     {
+      "word": "every",
+      "start_s": 1.41,
+      "end_s": 1.77
+     },
+     {
+      "word": "weight",
+      "start_s": 1.83,
+      "end_s": 2.19
+     },
+     {
+      "word": "a",
+      "start_s": 2.25,
+      "end_s": 2.61
+     },
+     {
+      "word": "little",
+      "start_s": 2.67,
+      "end_s": 3.03
+     },
+     {
+      "word": "in",
+      "start_s": 3.09,
+      "end_s": 3.45
+     },
+     {
+      "word": "the",
+      "start_s": 3.51,
+      "end_s": 3.87
+     },
+     {
+      "word": "direction",
+      "start_s": 3.93,
+      "end_s": 4.29
+     },
+     {
+      "word": "that",
+      "start_s": 4.35,
+      "end_s": 4.71
+     },
+     {
+      "word": "makes",
+      "start_s": 4.77,
+      "end_s": 5.13
+     },
+     {
+      "word": "the",
+      "start_s": 5.19,
+      "end_s": 5.55
+     },
+     {
+      "word": "loss",
+      "start_s": 5.61,
+      "end_s": 5.97
+     },
+     {
+      "word": "smaller",
+      "start_s": 6.03,
+      "end_s": 6.39
+     }
+    ]
+   }
+  ]
+ },
+ "objects": [
+  {
+   "id": "ball",
+   "type": "circle",
+   "r": 16,
+   "fill": "#E0A24B",
+   "keys": {
+    "x": [
+     [
+      0.1,
+      260.0
+     ],
+     [
+      0.52,
+      388.0
+     ],
+     [
+      0.94,
+      516.0
+     ],
+     [
+      1.36,
+      644.0
+     ],
+     [
+      1.78,
+      772.0
+     ],
+     [
+      2.2,
+      900.0
+     ],
+     [
+      2.62,
+      1028.0
+     ],
+     [
+      3.04,
+      1156.0
+     ],
+     [
+      3.46,
+      1284.0
+     ],
+     [
+      3.88,
+      1412.0
+     ],
+     [
+      4.3,
+      1540.0
+     ],
+     [
+      4.72,
+      1668.0
+     ],
+     [
+      3.46,
+      1796.0
+     ],
+     [
+      5.56,
+      1924.0
+     ]
+    ],
+    "y": [
+     [
+      0.1,
+      940.0
+     ],
+     [
+      0.52,
+      722.4
+     ],
+     [
+      0.94,
+      581.6
+     ],
+     [
+      1.36,
+      492.0
+     ],
+     [
+      1.78,
+      434.4
+     ],
+     [
+      2.2,
+      399.2
+     ],
+     [
+      2.62,
+      375.5
+     ],
+     [
+      3.04,
+      360.2
+     ],
+     [
+      3.46,
+      350.6
+     ],
+     [
+      3.88,
+      344.2
+     ],
+     [
+      4.3,
+      339.7
+     ],
+     [
+      4.72,
+      337.1
+     ],
+     [
+      3.46,
+      337.1
+     ],
+     [
+      5.56,
+      337.1
+     ]
+    ]
+   },
+   "born": 0.0,
+   "source": "the weight, at each step",
+   "source_sha256": "2483723a5a7706c2b494cd39314e249e4a85bb1f6af5415ffd8c7c8ab6767199",
+   "_collection": null
+  },
+  {
+   "id": "trail_0",
+   "type": "circle",
+   "x": 260,
+   "y": 940.0,
+   "r": 7,
+   "fill": "#E0A24B",
+   "keys": {
+    "opacity": [
+     [
+      0.1,
+      0.95
+     ],
+     [
+      1.0,
+      0.3
+     ]
+    ]
+   },
+   "born": 0.0,
+   "source": "where the weight has been, 0",
+   "source_sha256": "78acbce7d86f9823614717a141e1e9cc59831cc6628c6c7559c3a0a0311a7eb2",
+   "_collection": "steps"
+  },
+  {
+   "id": "trail_1",
+   "type": "circle",
+   "x": 388,
+   "y": 722.4000000000001,
+   "r": 7,
+   "fill": "#E0A24B",
+   "keys": {
+    "opacity": [
+     [
+      0.44,
+      0.95
+     ],
+     [
+      1.34,
+      0.3
+     ]
+    ]
+   },
+   "born": 0.0,
+   "source": "where the weight has been, 1",
+   "source_sha256": "469ea661b3d30434e041fac01821b62f7968f55c700f0af9cf425abd629987f8",
+   "_collection": "steps"
+  },
+  {
+   "id": "trail_2",
+   "type": "circle",
+   "x": 516,
+   "y": 581.6,
+   "r": 7,
+   "fill": "#E0A24B",
+   "keys": {
+    "opacity": [
+     [
+      0.78,
+      0.95
+     ],
+     [
+      1.68,
+      0.3
+     ]
+    ]
+   },
+   "born": 0.0,
+   "source": "where the weight has been, 2",
+   "source_sha256": "c219cf524e358baccc3c977f8179a23d83b44ea5177a13eb2db36d070c093ca2",
+   "_collection": "steps"
+  },
+  {
+   "id": "trail_3",
+   "type": "circle",
+   "x": 644,
+   "y": 492.0,
+   "r": 7,
+   "fill": "#E0A24B",
+   "keys": {
+    "opacity": [
+     [
+      1.12,
+      0.95
+     ],
+     [
+      2.02,
+      0.3
+     ]
+    ]
+   },
+   "born": 0.0,
+   "source": "where the weight has been, 3",
+   "source_sha256": "6e913a2a6475a8249e974d2e2f04d9785dfc4e9ec9e0a1c6e2b193999c27b9e6",
+   "_collection": "steps"
+  },
+  {
+   "id": "trail_4",
+   "type": "circle",
+   "x": 772,
+   "y": 434.4,
+   "r": 7,
+   "fill": "#E0A24B",
+   "keys": {
+    "opacity": [
+     [
+      1.46,
+      0.95
+     ],
+     [
+      2.36,
+      0.3
+     ]
+    ]
+   },
+   "born": 0.0,
+   "source": "where the weight has been, 4",
+   "source_sha256": "2f7ed3537dc60d273e035a9bb5ca1eee19e0ee3efee299ed41037ae1b459fe9c",
+   "_collection": "steps"
+  },
+  {
+   "id": "trail_5",
+   "type": "circle",
+   "x": 900,
+   "y": 399.2,
+   "r": 7,
+   "fill": "#E0A24B",
+   "keys": {
+    "opacity": [
+     [
+      1.8,
+      0.95
+     ],
+     [
+      2.7,
+      0.3
+     ]
+    ]
+   },
+   "born": 0.0,
+   "source": "where the weight has been, 5",
+   "source_sha256": "1fd8ab45ed97a83cee41c2941911e2cb6aea4585c574a4b3fd3f0a94483f94b6",
+   "_collection": "steps"
+  },
+  {
+   "id": "trail_6",
+   "type": "circle",
+   "x": 1028,
+   "y": 375.52,
+   "r": 7,
+   "fill": "#E0A24B",
+   "keys": {
+    "opacity": [
+     [
+      2.14,
+      0.95
+     ],
+     [
+      3.04,
+      0.3
+     ]
+    ]
+   },
+   "born": 0.0,
+   "source": "where the weight has been, 6",
+   "source_sha256": "88d863955c6fbaa442c7daf89a3a913e2d1eaf9f40966cb1d19c5e0100ecb020",
+   "_collection": "steps"
+  },
+  {
+   "id": "trail_7",
+   "type": "circle",
+   "x": 1156,
+   "y": 360.15999999999997,
+   "r": 7,
+   "fill": "#E0A24B",
+   "keys": {
+    "opacity": [
+     [
+      2.48,
+      0.95
+     ],
+     [
+      3.38,
+      0.3
+     ]
+    ]
+   },
+   "born": 0.0,
+   "source": "where the weight has been, 7",
+   "source_sha256": "2a5bcd98fc84e558ce19f2ef8d4137c9f207fbaecc17e16fa5d5a1fb217ae06f",
+   "_collection": "steps"
+  },
+  {
+   "id": "trail_8",
+   "type": "circle",
+   "x": 1284,
+   "y": 350.56,
+   "r": 7,
+   "fill": "#E0A24B",
+   "keys": {
+    "opacity": [
+     [
+      2.82,
+      0.95
+     ],
+     [
+      3.72,
+      0.3
+     ]
+    ]
+   },
+   "born": 0.0,
+   "source": "where the weight has been, 8",
+   "source_sha256": "fad8b598d39b0cfdaea873c45552515811feed7a7589eb3b3261505cece20081",
+   "_collection": "steps"
+  },
+  {
+   "id": "trail_9",
+   "type": "circle",
+   "x": 1412,
+   "y": 344.16,
+   "r": 7,
+   "fill": "#E0A24B",
+   "keys": {
+    "opacity": [
+     [
+      3.16,
+      0.95
+     ],
+     [
+      4.06,
+      0.3
+     ]
+    ]
+   },
+   "born": 0.0,
+   "source": "where the weight has been, 9",
+   "source_sha256": "d2db5f51cf208ca92615723bd661c082d7945fa11f9eb6d5bbefe5ef3f3deaf8",
+   "_collection": "steps"
+  },
+  {
+   "id": "trail_10",
+   "type": "circle",
+   "x": 1540,
+   "y": 339.68,
+   "r": 7,
+   "fill": "#E0A24B",
+   "keys": {
+    "opacity": [
+     [
+      3.5,
+      0.95
+     ],
+     [
+      4.4,
+      0.3
+     ]
+    ]
+   },
+   "born": 0.0,
+   "source": "where the weight has been, 10",
+   "source_sha256": "7f5f3642769afce0bb14caf64d36296816f0cbcad6814cc9a866662a6a831beb",
+   "_collection": "steps"
+  },
+  {
+   "id": "trail_11",
+   "type": "circle",
+   "x": 1668,
+   "y": 337.12,
+   "r": 7,
+   "fill": "#E0A24B",
+   "keys": {
+    "opacity": [
+     [
+      3.84,
+      0.95
+     ],
+     [
+      4.74,
+      0.3
+     ]
+    ]
+   },
+   "born": 0.0,
+   "source": "where the weight has been, 11",
+   "source_sha256": "1cb7a5a344d2b321e531a7eb8dfe372f10da36753d4c6e4ae5eae7b1f4bec733",
+   "_collection": "steps"
+  },
+  {
+   "id": "title",
+   "type": "text",
+   "x": 74,
+   "y": 300,
+   "size": 84,
+   "fill": "#E8E6E1",
+   "space": "screen",
+   "text": "every weight",
+   "born": 0.3,
+   "source": "title",
+   "source_sha256": "aaf2320646108059a87ab5017a86aee454f5378ed95003dbb2e12f4ca5266e0e",
+   "_collection": null
+  },
+  {
+   "id": "sub",
+   "type": "text",
+   "x": 76,
+   "y": 380,
+   "size": 40,
+   "fill": "#6E767E",
+   "space": "screen",
+   "text": "downhill, every step",
+   "born": 1.1,
+   "source": "subtitle",
+   "source_sha256": "a02c387e87f68f102fb572f17f3ffacaf5837e119eff40d63449c29abb143759",
+   "_collection": null
+  }
+ ]
+}
