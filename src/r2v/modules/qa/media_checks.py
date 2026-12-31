@@ -556,35 +556,64 @@ def ink_profile(clip: str, ground: str, samples: int = 9) -> dict:
         if len(raw) >= frame_bytes:
             rows.append(frame_composition(raw, width, height, ground))
     if not rows:
-        return {"samples": 0, "coverage": 0.0, "quadrants": 0, "object_share": 0.0}
+        return {"samples": 0, "coverage": 0.0, "quadrants": 0, "object_share": 0.0,
+                "settled_coverage": 0.0, "settled_object": 0.0, "settled_quadrants": 0,
+                "midpoint_coverage": 0.0, "rows": []}
     median = lambda key: sorted(row[key] for row in rows)[len(rows) // 2]  # noqa: E731
+    # The gate reads the settled frame: the mean of the samples in the last tenth of
+    # the scene. Scoring a build-up as though it were the composition measures the
+    # wrong moment, and scoring only the settled frame would let a scene stay empty
+    # until the last second - so the midpoint condition below covers that.
+    tail = rows[-max(1, len(rows) // 10):]
+    middle = rows[len(rows) // 2]
     return {"samples": len(rows), "coverage": median("coverage"),
             "quadrants": int(median("quadrants")), "object_share": median("object_share"),
-            "peak_coverage": max(row["coverage"] for row in rows)}
+            "peak_coverage": max(row["coverage"] for row in rows),
+            "settled_coverage": sum(row["coverage"] for row in tail) / len(tail),
+            "settled_object": sum(row["object_share"] for row in tail) / len(tail),
+            "settled_quadrants": int(round(sum(row["quadrants"] for row in tail) / len(tail))),
+            "midpoint_coverage": middle["coverage"], "rows": rows}
 
 
 def composition(timeline: list[dict], ground: str, samples: int = 9) -> dict:
-    """Fail a scene that has no subject, no reach, or no room to breathe."""
+    """Fail a scene that has no subject, no reach, or no room to breathe.
+
+    The three gates read the settled frame and the band and floor are unchanged.
+    The clip-wide median is reported beside them and gates nothing, so the record
+    shows both numbers and the rule says which one decides.
+    """
     problems, reports = [], []
     low, high = INK_BAND
     for entry in timeline:
         profile = ink_profile(entry["clip"], ground, samples=samples)
+        coverage = profile["settled_coverage"]
         reports.append({"scene_id": entry["scene_id"],
                         **{key: (round(value, 4) if isinstance(value, float) else value)
-                           for key, value in profile.items()}})
-        if profile["coverage"] < low:
-            problems.append(f"{entry['scene_id']}: {profile['coverage']:.1%} of the frame carries "
+                           for key, value in profile.items() if key != "rows"}})
+        if coverage < low:
+            problems.append(f"{entry['scene_id']}: the settled frame carries {coverage:.1%} of "
                             f"ink (band {low:.0%}-{high:.0%})")
-        elif profile["coverage"] > high:
-            problems.append(f"{entry['scene_id']}: {profile['coverage']:.1%} of the frame is "
-                            f"covered (band {low:.0%}-{high:.0%})")
-        if profile["quadrants"] < QUADRANTS_REQUIRED:
-            problems.append(f"{entry['scene_id']}: ink reaches {profile['quadrants']} of 4 "
-                            f"quadrants (needs {QUADRANTS_REQUIRED})")
-        if profile["object_share"] < OBJECT_SHARE:
-            problems.append(f"{entry['scene_id']}: the largest object covers "
-                            f"{profile['object_share']:.0%} of the frame (needs {OBJECT_SHARE:.0%})")
-    detail = "; ".join(problems) or f"{len(reports)} clips have a subject and room around it"
-    worst = min((report["coverage"] for report in reports), default=0.0)
-    return {**_check("visual.composition", "fail" if problems else "pass", detail,
-                     metric=round(worst, 4), limit=low, unit="ink share"), "scenes": reports}
+        elif coverage > high:
+            problems.append(f"{entry['scene_id']}: the settled frame is {coverage:.1%} covered "
+                            f"(band {low:.0%}-{high:.0%})")
+        if profile["settled_quadrants"] < QUADRANTS_REQUIRED:
+            problems.append(f"{entry['scene_id']}: the settled frame reaches "
+                            f"{profile['settled_quadrants']} of 4 quadrants "
+                            f"(needs {QUADRANTS_REQUIRED})")
+        if profile["settled_object"] < OBJECT_SHARE:
+            problems.append(f"{entry['scene_id']}: the largest object is "
+                            f"{profile['settled_object']:.0%} of the frame at rest "
+                            f"(needs {OBJECT_SHARE:.0%})")
+        # Empty until the end is not a build: half the settled coverage by halfway.
+        if profile["midpoint_coverage"] < coverage * 0.5:
+            problems.append(f"{entry['scene_id']}: {profile['midpoint_coverage']:.1%} covered at "
+                            f"the midpoint against {coverage:.1%} at rest - it fills only at the end")
+    detail = "; ".join(problems) or (
+        f"{len(reports)} clips are composed at rest; "
+        f"least ink {min((r['settled_coverage'] for r in reports), default=0.0):.1%}")
+    worst = min((report["settled_coverage"] for report in reports), default=0.0)
+    median = min((report["coverage"] for report in reports), default=0.0)
+    return {**_check("visual.composition", "fail" if problems else "pass",
+                     detail + f" (clip-wide median {median:.1%}, reported only)",
+                     metric=round(worst, 4), limit=low, unit="settled ink share"),
+            "scenes": reports}

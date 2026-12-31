@@ -374,10 +374,18 @@ def _pairs_card(canvas, content, identity, width, height, font, ink, dim, accent
         y += round(small * 1.4 + headline * 0.95)
     title = content.get("title")
     if title:
-        for part in _wrap(str(title), max(16, int((right - left) / (headline * 0.50)))):
-            canvas.add(_text(left, y, part, headline, ink, font, weight="600"),
-                       label=str(part), start=next_time())
-            y += round(headline * 1.18)
+        # Break at the sentence. A two-word phrase split after its first word is the
+        # one typographic error a viewer reads as carelessness, so the lines are the
+        # sentences first and are only wrapped if a sentence cannot fit.
+        sentences = [part.strip() for part in str(title).split(". ") if part.strip()]
+        if len(sentences) > 1:
+            sentences = [part if part.endswith(".") else part + "." for part in sentences[:-1]] \
+                + [sentences[-1]]
+        for sentence in sentences:
+            for part in _wrap(sentence, max(16, int((right - left) / (headline * 0.50)))):
+                canvas.add(_text(left, y, part, headline, ink, font, weight="600"),
+                           label=str(part), start=next_time())
+                y += round(headline * 1.18)
         y += round(height * 0.015)
     for index, line in enumerate((content.get("lines") or [])[:3]):
         for part in _wrap(line, max(20, int((right - left) / (body * 0.50)))):
@@ -406,6 +414,11 @@ def _pairs_card(canvas, content, identity, width, height, font, ink, dim, accent
         radius = 0.5 * math.sqrt((index + 0.5) / count)
         x = grid_left + (grid_right - grid_left) * (0.5 + radius * math.cos(angle) * 0.92)
         y = grid_top + (grid_bottom - grid_top) * (0.5 + radius * math.sin(angle) * 0.92)
+        # The hull may run past the edge; a dot may not. The dots are the count, and
+        # a person cannot be half off a frame whose argument is how many there are.
+        inset = max(10.0, height * 0.02)
+        x = min(width - inset, max(inset, x))
+        y = min(height - inset, max(inset, y))
         points.append((x, y))
         for other in range(index):
             canvas.add(f'<line __ID__ __STYLE__ x1="{points[other][0]:.1f}" '
