@@ -151,7 +151,14 @@ def _collection(spec: dict, name: str, names: dict) -> list[dict]:
             row_alias = entry.get("as_row", "row")
             rows = int(evaluate(entry["rows"], {**names, **context}))
             for row in range(rows):
-                contexts.append({**context, row_alias: row})
+                row_context = {**context, row_alias: row}
+                # A row filter is a different question from a column filter: "the row
+                # that comes round and meets itself" is one row of ninety-seven, not one
+                # cell of nine thousand.
+                if entry.get("where_row") and not evaluate(entry["where_row"],
+                                                           {**names, **row_context}):
+                    continue
+                contexts.append(row_context)
         else:
             contexts.append(context)
     return contexts
@@ -217,7 +224,7 @@ def check_data_provenance(spec: dict) -> list[str]:
             continue
         if entry.get("class") not in ("established", "authors_claim", "reproduced",
                                       "original_experiment", "interpretation",
-                                      "hypothesis", "synthetic"):
+                                      "hypothesis", "synthetic", "derived"):
             problems.append(f"data {key!r} has provenance class {entry.get('class')!r}")
         if not entry.get("locator"):
             problems.append(f"data {key!r} has no locator")
@@ -308,6 +315,55 @@ def check_literals(spec: dict) -> list[str]:
     return problems
 
 
+DEFORMATIONS = {
+    # The closed set. A name here is a deformation the renderer implements; a name that
+    # is not here is refused, and so is a parameter the deformation does not take.
+    "wrap": {"axis", "centre", "radius", "amount"},
+}
+
+
+def _track(value, scope) -> list[list[float]]:
+    """A keyframe track as [[time, value], ...], with either side allowed to bind."""
+    points = []
+    for point in value["keys"]:
+        when = point["t"]
+        amount = point["v"]
+        points.append([
+            round(float(evaluate(when, scope)), 3) if isinstance(when, str) and is_binding(when, scope)
+            else round(float(when), 3),
+            round(float(evaluate(amount, scope)), 4) if isinstance(amount, str) and is_binding(amount, scope)
+            else (round(float(amount), 4) if isinstance(amount, str) else amount)])
+    return points
+
+
+def resolve_deformations(spec: dict, names: dict) -> dict:
+    """Turn the declared deformations into what the renderer applies, or refuse."""
+    out = {}
+    for name, entry in (spec.get("deformations") or {}).items():
+        kind = entry.get("kind")
+        if kind not in DEFORMATIONS:
+            raise SpecError(f"deformation {name!r} has kind {kind!r}; the deformations are: "
+                            f"{', '.join(sorted(DEFORMATIONS))}")
+        unknown = sorted(set(entry) - DEFORMATIONS[kind] - {"kind", "over"})
+        if unknown:
+            raise SpecError(f"deformation {name!r}: a {kind} does not take "
+                            f"{', '.join(unknown)}. It takes: "
+                            f"{', '.join(sorted(DEFORMATIONS[kind]))}")
+        resolved = {"kind": kind}
+        for parameter in DEFORMATIONS[kind]:
+            if parameter not in entry:
+                raise SpecError(f"deformation {name!r}: a {kind} needs {parameter!r}")
+            value = entry[parameter]
+            if isinstance(value, dict) and "keys" in value:
+                resolved[parameter] = _track(value, names)
+            elif isinstance(value, str) and is_binding(value, names):
+                resolved[parameter] = evaluate(value, names)
+            else:
+                resolved[parameter] = value
+        out[name] = resolved
+    return out
+
+
 def check_followers(objects: list[dict]) -> list[str]:
     """A thing that follows another must have one keyframe per thing to follow.
 
@@ -348,7 +404,8 @@ def check_data_is_used(spec: dict) -> list[str]:
     problems = []
     # A datum read by a collection definition is read: "rows": "cols" is a use.
     text = (_json.dumps(spec.get("objects") or []) + _json.dumps(spec.get("camera") or [])
-            + _json.dumps(spec.get("collections") or {}) + _json.dumps(spec.get("derived") or {}))
+            + _json.dumps(spec.get("collections") or {}) + _json.dumps(spec.get("derived") or {})
+            + _json.dumps(spec.get("deformations") or {}))
     for key in (spec.get("data") or {}):
         if key in ("synthetic", "note", "rows"):
             continue
@@ -565,6 +622,15 @@ def expand(spec: dict, narration: dict) -> dict:
             obj["text"] = rule.get("format", "{value}").format(value=value)
         else:
             raise SpecError(f"{obj['id']}: behaviour {name!r} has unknown kind {rule.get('kind')!r}")
+    deformations = resolve_deformations(spec, {**names, **spec.get("data", {})})
+    for obj in objects:
+        name = obj.pop("_deform", None)
+        if not name:
+            continue
+        if name not in deformations:
+            raise SpecError(f"{obj['id']}: deform {name!r} is not declared. Declared: "
+                            f"{', '.join(sorted(deformations)) or 'none'}")
+        obj["deform"] = deformations[name]
     problems = check_followers(objects)
     if problems:
         raise SpecError("the spec's followers do not match what they follow:\n  "
@@ -667,6 +733,8 @@ def _object(template: dict, scope: dict, plan: dict, duration: float) -> dict:
     # at this moment, which is what is on screen, rather than a number computed ahead.
     if template.get("live_count_of"):
         obj["_live_of"] = template["live_count_of"]
+    if template.get("deform"):
+        obj["_deform"] = template["deform"]
     if template.get("follows"):
         obj["_follows"] = template["follows"]
     if template.get("dies_next"):

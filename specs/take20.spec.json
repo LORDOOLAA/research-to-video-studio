@@ -1,0 +1,172 @@
+{
+  "spec_version": 2,
+  "id": "take20",
+  "title": "the table rolls into the cylinder",
+  "world": {
+    "width": 2400,
+    "height": 1500
+  },
+  "palette": {
+    "ink": "#F4F1EA",
+    "dim": "#C8CDD2",
+    "accent": "#E0A24B",
+    "ground": "#0C1014"
+  },
+  "grid": {
+    "x": 144,
+    "y": -306,
+    "step": 22
+  },
+  "data": {
+    "rows": 97,
+    "cols": 97,
+    "dot_r": 3.41,
+    "accent_row": 86,
+    "wrap": {
+      "start_s": 0.6,
+      "end_s": 5.6,
+      "radius_world": 1326
+    },
+    "note": "This is the accepted twenty-second take, declared in this shape. What the shape expresses: 9409 dots on a 97 by 97 lattice, their radius, the accent row, and the camera as a 2D pan and zoom path derived from the take's orbit (x and y are the aim point in world units, zoom is 2400 divided by the visible world width). What it does not express, and the reason this file exists: (1) the roll itself. The take deforms the whole collection from a flat sheet to a cylinder of radius 1326 about its own vertical axis, driven by one scalar that runs 0 to 1 between 0.6 s and 5.6 s; there is no collection-level deformation with a time parameter in this shape, and writing it as 9409 keyframed positions would be a different scene, not the same one. (2) The orbit. The take's camera moves in three dimensions around the tube, rising from the sheet's height to 2170 above the top rim and back down; x, y and zoom can reproduce the framing at each keyframe but not the change of viewpoint that reveals the open end, which is the whole point of the middle beat. (3) A row accent. The accent is one of ninety seven rows, 97 dots lit together as a ring; the where clause in the shape filters to a single member, not to a row."
+  },
+  "provenance": {
+    "rows": {
+      "class": "derived",
+      "locator": "the task's symbol set, 97 symbols"
+    },
+    "cols": {
+      "class": "derived",
+      "locator": "the task's symbol set, 97 symbols"
+    },
+    "accent_row": {
+      "class": "synthetic",
+      "locator": "the row that becomes the ring; a design choice, declared once"
+    },
+    "wrap": {
+      "class": "synthetic",
+      "locator": "the transformation itself; timing chosen so the roll reads at 390 px"
+    },
+    "dot_r": {
+      "class": "synthetic",
+      "locator": "the dot's radius in world units"
+    }
+  },
+  "timing": {
+    "lead_s": 0.0,
+    "fps": 30,
+    "dwell_s": {
+      "take20": 20.0
+    }
+  },
+  "ideas": {
+    "take20": "the sheet is on screen at frame one and rolls into a tube; the camera rises to show the mouth, then pushes back in until the surface fills the frame and the amber ring runs out through the sides"
+  },
+  "collections": {
+    "cells": {
+      "repeat": {
+        "count": "rows"
+      },
+      "as": "row",
+      "rows": "cols",
+      "as_row": "col"
+    },
+    "accent_cells": {
+      "repeat": {
+        "count": "rows"
+      },
+      "as": "row",
+      "rows": "cols",
+      "as_row": "col",
+      "where_row": "row == accent_row"
+    }
+  },
+  "deformations": {
+    "roll": {
+      "kind": "wrap",
+      "over": "cells",
+      "axis": "vertical",
+      "centre": 1200,
+      "radius": "wrap['radius_world']",
+      "amount": {
+        "keys": [
+          {
+            "t": "wrap['start_s']",
+            "v": 0
+          },
+          {
+            "t": "wrap['end_s']",
+            "v": 1
+          }
+        ]
+      }
+    }
+  },
+  "objects": [
+    {
+      "id": "dot_{row}_{col}",
+      "kind": "circle",
+      "in": "cells",
+      "deform": "roll",
+      "x": "grid.x + col * grid.step",
+      "y": "grid.y + row * grid.step",
+      "r": "dot_r",
+      "fill": "palette.dim",
+      "source": "dot {row},{col} of the 97 by 97 table"
+    },
+    {
+      "id": "accent_{col}",
+      "kind": "circle",
+      "in": "accent_cells",
+      "deform": "roll",
+      "x": "grid.x + col * grid.step",
+      "y": "grid.y + row * grid.step",
+      "r": "dot_r",
+      "fill": "palette.accent",
+      "source": "row {row} of the table, the row that meets itself"
+    }
+  ],
+  "camera": [
+    {
+      "t": 0.0,
+      "x": 1200,
+      "y": 750,
+      "zoom": 0.9,
+      "elevation": 0.0
+    },
+    {
+      "t": 2.8,
+      "x": 1200,
+      "y": 750,
+      "zoom": 1.1,
+      "elevation": 0.25
+    },
+    {
+      "t": 5.6,
+      "x": 1200,
+      "y": 750,
+      "zoom": 1.2,
+      "elevation": 0.55
+    },
+    {
+      "t": 10.0,
+      "x": 1200,
+      "y": 750,
+      "zoom": 1.0,
+      "elevation": 1.05
+    },
+    {
+      "t": 14.0,
+      "x": 1200,
+      "y": 750,
+      "zoom": 1.1,
+      "elevation": 0.6
+    },
+    {
+      "t": 20.0,
+      "x": 1200,
+      "y": 750,
+      "zoom": 1.6,
+      "elevation": 0.2
+    }
+  ]
+}

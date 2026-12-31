@@ -283,3 +283,67 @@ class FollowerTests(unittest.TestCase):
     def test_fewer_keyframes_than_points_refuses_too(self):
         with self.assertRaises(SpecError):
             expand(self._spec(keys=3, points=5), self._narration())
+
+
+class DeformationTests(unittest.TestCase):
+    def _spec(self, deform: dict, params: dict) -> dict:
+        spec = {"spec_version": 2, "id": "s",
+                "data": {"rows": 3, "radius": 100, "start": 0.5},
+                "provenance": {"rows": {"class": "synthetic", "locator": "t"},
+                               "radius": {"class": "synthetic", "locator": "t"},
+                               "start": {"class": "synthetic", "locator": "t"}},
+                "timing": {"lead_s": 0.0, "fps": 30, "dwell_s": {}},
+                "collections": {"cells": {"repeat": {"count": "rows"}, "as": "i"}},
+                "deformations": {"roll": {"kind": "wrap", **params}},
+                "objects": [{"id": "o_{i}", "kind": "circle", "in": "cells",
+                             "x": "i * 10", "y": 0, "r": 3, "deform": deform, "source": "o"}]}
+        return spec
+
+    def _narration(self):
+        return {"scenes": [{"id": "a01", "text": "one", "speech_s": 1.0,
+                            "words": [{"word": "one", "start_s": 0.0, "end_s": 1.0}]}]}
+
+    def _params(self):
+        return {"axis": "vertical", "centre": 0, "radius": "radius",
+                "amount": {"keys": [{"t": "start", "v": 0}, {"t": 2, "v": 1}]}}
+
+    def test_a_declared_deformation_reaches_the_objects(self):
+        act = expand(self._spec("roll", self._params()), self._narration())
+        self.assertEqual(act["objects"][0]["deform"]["kind"], "wrap")
+        self.assertEqual(act["objects"][0]["deform"]["amount"], [[0.5, 0.0], [2.0, 1.0]])
+
+    def test_an_unknown_deformation_refuses(self):
+        with self.assertRaises(SpecError) as caught:
+            expand(self._spec("twist", self._params()), self._narration())
+        self.assertIn("not declared", str(caught.exception))
+
+    def test_an_unknown_parameter_refuses_and_lists_the_real_ones(self):
+        params = self._params()
+        params["twistiness"] = 3
+        with self.assertRaises(SpecError) as caught:
+            expand(self._spec("roll", params), self._narration())
+        self.assertIn("twistiness", str(caught.exception))
+        self.assertIn("radius", str(caught.exception))
+
+    def test_a_missing_parameter_refuses(self):
+        params = self._params()
+        params.pop("radius")
+        with self.assertRaises(SpecError):
+            expand(self._spec("roll", params), self._narration())
+
+    def test_a_collection_with_no_deformation_is_unchanged(self):
+        spec = self._spec("", self._params())
+        spec["objects"][0].pop("deform")
+        act = expand(spec, self._narration())
+        self.assertNotIn("deform", act["objects"][0])
+
+    def test_where_row_filters_one_row_not_one_cell(self):
+        spec = self._spec("", self._params())
+        spec["collections"]["row2"] = {"repeat": {"count": "rows"}, "as": "row",
+                                       "rows": 4, "as_row": "col", "where_row": "row == 2"}
+        spec["objects"].append({"id": "ring_{col}", "kind": "circle", "in": "row2",
+                                "x": "col", "y": "row", "r": 2, "source": "ring {col}"})
+        act = expand(spec, self._narration())
+        ring = [o for o in act["objects"] if o["id"].startswith("ring_")]
+        self.assertEqual(len(ring), 4)
+        self.assertEqual({o["y"] for o in ring}, {2})

@@ -257,7 +257,7 @@ ANIMATED = ("x", "y", "r", "text", "fill", "stroke-width", "x1", "y1", "x2", "y2
 # name the renderer silently ignores: a circle given `x` was drawn at the origin and
 # nothing complained, which cost a scene and two reviews.
 COMMON_FIELDS = {"id", "type", "born", "dies", "source", "source_sha256", "space",
-                 "keys", "opacity", "backing"}
+                 "keys", "opacity", "backing", "deform"}
 KIND_FIELDS = {
     "circle": {"x", "y", "r", "fill", "stroke"},
     "rect": {"x", "y", "w", "h", "rx", "fill", "stroke"},
@@ -441,8 +441,16 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
       if (t >= a.t && t <= b.t) {{
         let f = (t - a.t) / Math.max(1e-6, b.t - a.t);
         f = f * f * (3 - 2 * f);
-        return {{x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f,
-                 zoom: (a.zoom ?? 1) + ((b.zoom ?? 1) - (a.zoom ?? 1)) * f}};
+        // Every numeric field interpolates, not a fixed list: a camera that silently
+        // dropped azimuth and elevation was a camera with two kinds of key.
+        const out = {{}};
+        for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {{
+          if (key === 't') continue;
+          const av = a[key] ?? (key === 'zoom' ? 1 : 0);
+          const bv = b[key] ?? (key === 'zoom' ? 1 : 0);
+          out[key] = (typeof av === 'number' && typeof bv === 'number') ? av + (bv - av) * f : bv;
+        }}
+        return out;
       }}
     }}
     return ordered[ordered.length - 1];
@@ -456,56 +464,107 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
     return current ? current.id : null;
   }};
 
+  // A property as a track: piecewise, eased, clamped at both ends.
+  function trackAt(track, t, fallback) {{
+    if (!track || !track.length) return fallback;
+    if (t <= track[0][0]) return track[0][1];
+    for (let i = 0; i < track.length - 1; i += 1) {{
+      const t0 = track[i][0], v0 = track[i][1], t1 = track[i + 1][0], v1 = track[i + 1][1];
+      if (t >= t0 && t <= t1) {{
+        let q = (t - t0) / Math.max(1e-6, t1 - t0);
+        q = q * q * (3 - 2 * q);
+        return (typeof v0 === 'number' && typeof v1 === 'number') ? v0 + (v1 - v0) * q
+                                                                 : (q >= 0.5 ? v1 : v0);
+      }}
+    }}
+    return track[track.length - 1][1];
+  }}
+
+  // A deformation maps a world point to a point in space: x and y on the sheet, z away
+  // from the viewer. It is geometry, not a look: what the frame shows is the camera's
+  // projection of it, so a deformation and a camera cannot disagree about the viewpoint.
+  function deformed(obj, t, x, y) {{
+    const d = obj.deform;
+    if (!d) return [x, y, 0];
+    const amount = trackAt(d.amount, t, 0);
+    const radius = d.radius, centre = d.centre;
+    const along = x - centre;
+    const theta = along / radius;
+    // Blend the flat sheet and the wrapped one, so amount 0 is the sheet exactly where
+    // it was and amount 1 is the full curl. Folding by angle alone collapses every point
+    // onto the axis at amount 0, which is what an early version did.
+    return [centre + (1 - amount) * along + amount * radius * Math.sin(theta),
+            y,
+            amount * radius * (1 - Math.cos(theta))];
+  }}
+
+  function project(point, cam) {{
+    const az = cam.azimuth ?? 0, el = cam.elevation ?? 0;
+    const zoom = cam.zoom ?? 1;
+    const dx = point[0] - (cam.x ?? 0), dy = point[1] - (cam.y ?? 0), dz = point[2] || 0;
+    const rx = dx * Math.cos(az) + dz * Math.sin(az);
+    const rz = -dx * Math.sin(az) + dz * Math.cos(az);
+    const sy = dy * Math.cos(el) - rz * Math.sin(el);
+    const depth = dy * Math.sin(el) + rz * Math.cos(el);
+    const k = 1 / (1 + depth / 9000);
+    return [WIDTH / 2 + rx * zoom * k, HEIGHT / 2 + sy * zoom * k, k];
+  }}
+
   window.seek = function (t) {{
     const cam = interp(CAMERA, t);
     const zoom = cam.zoom ?? 1;
-    // The camera is the frame's choice: the world is bigger than the window.
-    const tx = WIDTH / 2 - (cam.x ?? 0) * zoom;
-    const ty = HEIGHT / 2 - (cam.y ?? 0) * zoom;
-    cameraGroup.setAttribute('transform', `translate(${{tx.toFixed(2)}},${{ty.toFixed(2)}}) scale(${{zoom.toFixed(4)}})`);
+    const az = cam.azimuth ?? 0, el = cam.elevation ?? 0;
+    const threeD = az !== 0 || el !== 0 || OBJECTS.some(function (o) {{ return !!o.deform; }});
+    if (!threeD) {{
+      const tx = WIDTH / 2 - (cam.x ?? 0) * zoom;
+      const ty = HEIGHT / 2 - (cam.y ?? 0) * zoom;
+      cameraGroup.setAttribute('transform', `translate(${{tx.toFixed(2)}},${{ty.toFixed(2)}}) scale(${{zoom.toFixed(4)}})`);
+    }} else {{
+      cameraGroup.setAttribute('transform', 'translate(0,0) scale(1)');
+    }}
     for (const obj of OBJECTS) {{
-      const el = document.getElementById(obj.id);
-      if (!el) continue;
+      const el_ = document.getElementById(obj.id);
+      if (!el_) continue;
       const born = obj.born ?? 0, dies = obj.dies ?? DURATION;
       let p = Math.min(1, Math.max(0, (t - born) / RAMP));
       p = p * p * (3 - 2 * p);
       if (t >= dies) p = 0;
-      el.setAttribute('opacity', p.toFixed(3));
+      el_.setAttribute('opacity', p.toFixed(3));
       const backing = document.getElementById(obj.id + '__backing');
       if (backing) backing.setAttribute('opacity', p.toFixed(3));
-      // A property that changes over the act is a transition, not a new object, and a
-      // transition is a list of keyframes: a from/to pair is the two-keyframe case.
       const tracks = obj.keys || {{}};
-      // A property is not an attribute: a circle's x is cx, and a keyframed circle that
-      // sets x never moves. This is why a moving ball was invisible - it was drawn at
-      // the origin, off frame, and nothing said so.
       const ATTR = obj.type === 'circle' ? {{x: 'cx', y: 'cy'}} : {{}};
+      let bx = obj.x ?? 0, by = obj.y ?? 0, br = obj.r ?? 0;
       for (const key of Object.keys(tracks)) {{
         const track = tracks[key];
         if (!track || track.length < 2) continue;
-        let at = track[track.length - 1][1];
-        if (t <= track[0][0]) {{
-          at = track[0][1];
-        }} else {{
-          for (let i = 0; i < track.length - 1; i += 1) {{
-            const t0 = track[i][0], v0 = track[i][1], t1 = track[i + 1][0], v1 = track[i + 1][1];
-            if (t >= t0 && t <= t1) {{
-              let q = (t - t0) / Math.max(1e-6, t1 - t0);
-              q = q * q * (3 - 2 * q);
-              at = (typeof v0 === 'number' && typeof v1 === 'number') ? v0 + (v1 - v0) * q
-                                                                     : (q >= 0.5 ? v1 : v0);
-              break;
-            }}
-          }}
-        }}
+        const at = trackAt(track, t, track[track.length - 1][1]);
+        if (key === 'x') bx = at;
+        else if (key === 'y') by = at;
+        else if (key === 'r') br = at;
         const attr = ATTR[key] || key;
         if (typeof at === 'number') {{
-          if (key === 'text') el.textContent = String(Math.round(at));
-          else el.setAttribute(attr, at.toFixed(2));
+          if (key === 'text') el_.textContent = String(Math.round(at));
+          else if (key !== 'x' && key !== 'y' && key !== 'r') el_.setAttribute(attr, at.toFixed(2));
         }} else if (key === 'text') {{
-          el.textContent = String(at);
+          el_.textContent = String(at);
         }} else {{
-          el.setAttribute(attr, at);
+          el_.setAttribute(attr, at);
+        }}
+      }}
+      if (threeD) {{
+        const point = deformed(obj, t, bx, by);
+        const screen = project(point, cam);
+        if (obj.type === 'circle') {{
+          el_.setAttribute('cx', screen[0].toFixed(2));
+          el_.setAttribute('cy', screen[1].toFixed(2));
+          el_.setAttribute('r', (br * screen[2]).toFixed(2));
+        }} else if (obj.type === 'rect') {{
+          el_.setAttribute('x', screen[0].toFixed(2));
+          el_.setAttribute('y', screen[1].toFixed(2));
+        }} else {{
+          el_.setAttribute('x', screen[0].toFixed(2));
+          el_.setAttribute('y', screen[1].toFixed(2));
         }}
       }}
     }}
