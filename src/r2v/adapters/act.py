@@ -267,9 +267,25 @@ KIND_FIELDS = {
 }
 
 
+# What the camera's projection can carry. Everything else a kind owns - a width, a
+# height, a line's endpoints, a polyline's points - is a size or a pair of points, and
+# the projection has nowhere to put it. A keyed property outside this set in an act with
+# a projecting camera used to be read and dropped, so the element kept its built size and
+# a growing bar rendered as a stub that looked deliberate.
+PROJECTED = ("x", "y", "r")
+
+
+def act_is_three_d(act: dict) -> bool:
+    for key in act.get("camera") or []:
+        if key.get("azimuth") or key.get("elevation"):
+            return True
+    return any(obj.get("deform") for obj in act.get("objects") or [])
+
+
 def check_fields(act: dict) -> list[str]:
     """A property the kind does not know is a failure, with the valid names listed."""
     problems = []
+    three_d = act_is_three_d(act)
     for obj in act.get("objects", []):
         kind = obj.get("type")
         allowed = COMMON_FIELDS | KIND_FIELDS.get(kind, set())
@@ -279,6 +295,23 @@ def check_fields(act: dict) -> list[str]:
             problems.append(
                 f"{obj.get('id', '?')}: a {kind} does not have {', '.join(unknown)}. "
                 f"It has: {', '.join(sorted(allowed))}")
+        keyable = KIND_FIELDS.get(kind, set()) | {"opacity"}
+        for name in sorted(obj.get("keys") or {}):
+            if name not in keyable:
+                problems.append(
+                    f"{obj.get('id', '?')}: a {kind} cannot be keyed on {name!r}. "
+                    f"It can be keyed on: {', '.join(sorted(keyable))}")
+            elif name == "points" and any(isinstance(value, (int, float))
+                                          for _, value in (obj["keys"][name] or [])):
+                problems.append(
+                    f"{obj.get('id', '?')}: a polyline's 'points' is a list of points, and this "
+                    f"track holds numbers. A keyed points track has to hold point lists.")
+            elif three_d and name not in PROJECTED:
+                problems.append(
+                    f"{obj.get('id', '?')}: {name!r} is keyed, but this act has a camera that "
+                    f"projects, and the projection carries only {', '.join(PROJECTED)}. A keyed "
+                    f"{name} would be read and dropped, and the element would keep the size it "
+                    f"was built with.")
     return problems
 
 
@@ -579,7 +612,13 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
       const backing = document.getElementById(obj.id + '__backing');
       if (backing) backing.setAttribute('opacity', p.toFixed(3));
       const tracks = obj.keys || {{}};
-      const ATTR = obj.type === 'circle' ? {{x: 'cx', y: 'cy'}} : {{}};
+      // SVG does not name every property the act does: a rect's w is width, a text's size
+      // is font-size, a circle's x is cx. A keyed property written under the act's own
+      // name lands on an attribute the browser ignores, which is the same silence as
+      // never writing it at all.
+      const ATTR = {{circle: {{x: 'cx', y: 'cy'}}, rect: {{w: 'width', h: 'height'}},
+                     text: {{size: 'font-size'}}, line: {{width: 'stroke-width'}},
+                     polyline: {{width: 'stroke-width'}}}}[obj.type] || {{}};
       let bx = obj.x ?? 0, by = obj.y ?? 0, br = obj.r ?? 0;
       for (const key of Object.keys(tracks)) {{
         const track = tracks[key];
@@ -590,8 +629,11 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
         else if (key === 'r') br = at;
         const attr = ATTR[key] || key;
         if (typeof at === 'number') {{
+          // x, y and r are the projection's business in a 3D act and are written there;
+          // in 2D they are written here, which is what a keyed position is.
           if (key === 'text') el_.textContent = String(Math.round(at));
-          else if (key !== 'x' && key !== 'y' && key !== 'r') el_.setAttribute(attr, at.toFixed(2));
+          else if (!(threeD && (key === 'x' || key === 'y' || key === 'r')))
+            el_.setAttribute(attr, at.toFixed(2));
         }} else if (key === 'text') {{
           el_.textContent = String(at);
         }} else {{
