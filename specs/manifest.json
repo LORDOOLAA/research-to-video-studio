@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "note": "An act is derivable from its spec and its narration, so the expansion is not committed: it is megabytes, it grows with every act, and a copy in the repository is a second source of truth that drifts. What is committed is the spec, the narration, and the digest of the expansion. `python3 tools/expand_specs.py --out build/acts` writes every act; `--check` compares each against the digest and object count recorded here, which is what the tests run.",
+  "entries": [
+    {
+      "spec": "specs/learning-world.spec.json",
+      "narration": "examples/learning-world/narration-timed.json",
+      "act": "act-learning.json",
+      "objects": 164,
+      "duration_s": 19.833,
+      "sha256": "b290b49e79c1dc67ce5f34dc9bd089d866eb057100917c9c534d9b6473bed7f3"
+    },
+    {
+      "spec": "specs/descent-a07.spec.json",
+      "narration": "examples/learning-world/descent-narration.json",
+      "act": "act-descent.json",
+      "objects": 16,
+      "duration_s": 7.533,
+      "sha256": "a6c606ed446819dc293564ae0a9b83835b881e3159e8d21c523a8cb2ed827cf9"
+    },
+    {
+      "spec": "specs/grid-accent.spec.json",
+      "narration": "examples/learning-world/grid-narration.json",
+      "act": "act-grid-accent.json",
+      "objects": 9411,
+      "duration_s": 2.2,
+      "sha256": "c05d3b20d15e9b62fd435ac338037d5a7fed66a61a70afe20e852ed0b430e632"
+    },
+    {
+      "spec": "specs/take20.spec.json",
+      "narration": "examples/learning-world/take20-narration.json",
+      "act": "act-take20.json",
+      "objects": 9506,
+      "duration_s": 20.0,
+      "sha256": "0a94489439beed420970b797c687da556577c1c5c6a5f8b4d9e8fb18dfc213b7"
+    },
+    {
+      "spec": "specs/dot-lattice.spec.json",
+      "narration": "examples/learning-world/grid-narration.json",
+      "act": "act-dot-lattice.json",
+      "objects": 361,
+      "duration_s": 2.2,
+      "sha256": "d526c1466779813ffa94c4a2de702088744860562d122408a0e033c892ac7581"
+    }
+  ]
+}

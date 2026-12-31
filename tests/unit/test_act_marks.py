@@ -70,7 +70,9 @@ class MarkContrastTests(unittest.TestCase):
         self.assertIn("trace", page)
 
     def test_the_shipped_learning_act_passes(self):
-        act = read_json("examples/learning-world/act-learning.json")
+        from r2v.spec.build import expand, load
+        act = expand(load("specs/learning-world.spec.json"),
+                     load("examples/learning-world/narration-timed.json"))
         self.assertEqual(mark_contrast(act), [])
 
 

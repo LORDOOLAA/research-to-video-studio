@@ -80,7 +80,9 @@ class VoiceTrackTests(unittest.TestCase):
         self.assertEqual([item["id"] for item in report["placements"]], ["a01", "a02", "a03"])
 
     def test_the_shipped_script_matches_the_shipped_act(self):
-        act = read_json("examples/learning-world/act-learning.json")
+        from r2v.spec.build import expand, load
+        act = expand(load("specs/learning-world.spec.json"),
+                     load("examples/learning-world/narration-timed.json"))
         narration = read_json("examples/learning-world/narration.json")
         self.assertEqual([s["id"] for s in narration["scenes"]],
                          [s["id"] for s in act["scenes"]])

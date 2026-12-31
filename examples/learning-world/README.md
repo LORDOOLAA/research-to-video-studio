@@ -32,9 +32,17 @@ plateau is still flat when "Most" arrives.
 
 ## How to rebuild it
 
+The act itself is not committed. It is derivable from `specs/learning-world.spec.json`
+and its narration, so the repository holds the declaration and the digest of the
+expansion, and `specs/manifest.json` says how to regenerate it:
+
 ```bash
-python3 examples/learning-world/build_act.py     # writes act-learning.json
+python3 tools/expand_specs.py --out build/acts   # writes every declared act
+python3 tools/expand_specs.py --check            # compares each with its recorded digest
 ```
+
+`build_act.py` is the hand-written version of the same act, kept on purpose: where the
+loop and the declaration disagree, one of them is wrong.
 
 Then render and mux, in `python3`:
 
@@ -45,7 +53,7 @@ from r2v.adapters.voicetrack import place_voice
 from r2v.core.config import DEFAULTS
 from r2v.core.media import encode_png_sequence, mux_audio
 
-act = json.load(open("examples/learning-world/act-learning.json"))
+act = json.load(open("build/acts/act-learning.json"))
 narration = json.load(open("examples/learning-world/narration.json"))
 wavs = {"a01": ".../a01.wav", "a02": ".../a02.wav", "a03": ".../a03.wav"}
 render_act(act, DEFAULTS["identity"], "/tmp/act", fps=30, width=1920, height=1080, chunk=300)
