@@ -20,16 +20,14 @@ import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "src"))
-from r2v.adapters.act import source_hash  # noqa: E402
+from r2v.adapters.act import FADE_S, cue_onset, source_hash  # noqa: E402
 
 COLS, ROWS = 14, 12
 FPS = 30
 LEAD = 0.4                          # silence before a scene's first word
-# An object fades in over FADE seconds, so the moment a viewer sees it arrive is
-# about half a fade after its `born`. Cue-driven motion starts that much early, or
-# the motion lands a beat after the word that asked for it.
-FADE = 0.6
-LAG = FADE / 2
+# A cue is set to the moment the object is *seen* to arrive, which is half a fade
+# after its born time. act.cue_onset computes that from FADE_S, so the compensation
+# follows the fade instead of being a number typed here.
 DWELL = {"a01": 1.32, "a02": 1.18, "a03": 1.40}   # after the last word of a scene
 HERE = pathlib.Path(__file__).resolve().parent
 INK, DIM, ACCENT, GROUND = "#1B1B19", "#6B6459", "#C2452D", "#F4F1EA"
@@ -91,9 +89,9 @@ def build() -> dict:
     # the first sentence and is still holding when the word "most" arrives, and the
     # climb begins on "move" rather than a beat before it.
     plateau = max(index for index, lit in enumerate(heights) if lit == heights[0])
-    plateau_end = most_at - LAG - 0.20          # the plateau is complete before "most"
-    climb_from, climb_to = move_at - LAG, curve_at - LAG - 0.25
-    resolve_at = curve_at - LAG
+    plateau_end = cue_onset(most_at) - 0.20      # the plateau is complete before "most"
+    climb_from, climb_to = cue_onset(move_at), cue_onset(curve_at) - 0.25
+    resolve_at = cue_onset(curve_at)
 
     def born_of(col: int) -> float:
         if col <= plateau:

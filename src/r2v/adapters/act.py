@@ -38,6 +38,31 @@ from ..core.util import read_json
 
 KINDS = ("circle", "line", "rect", "text")
 
+# How long an object takes to fade in. The page reads this value rather than
+# carrying its own copy, because the difference between an object's arithmetic
+# onset and its perceived onset is half of it (see ``cue_onset``).
+FADE_S = 0.6
+
+
+def visible_onset(born_s: float, fade_s: float = FADE_S) -> float:
+    """When a viewer sees an object arrive, not when it starts arriving.
+
+    An object fades in over ``fade_s``, so it is not *there* at ``born``: it is half
+    present halfway through the fade, which is the moment the eye reads as the
+    arrival. Every transition in this language has this gap, and a cue set to the
+    arithmetic onset therefore lands late.
+    """
+    return round(born_s + fade_s / 2.0, 4)
+
+
+def cue_onset(word_s: float, fade_s: float = FADE_S) -> float:
+    """The ``born`` time that makes an object's arrival land on a spoken word.
+
+    This is the compensation as a computed property of the fade rather than a number
+    typed into a build script: change the fade and every cue that uses this follows.
+    """
+    return round(word_s - fade_s / 2.0, 4)
+
 
 class ActError(RuntimeError):
     """An act that cannot be drawn as written."""
@@ -332,7 +357,7 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
   const OBJECTS = {schedule};
   const CAMERA = {camera};
   const SCENES = {scenes};
-  const RAMP = 0.6;
+  const RAMP = {FADE_S};
   const svg = document.getElementById('r2v-svg');
   const cameraGroup = document.getElementById('r2v-camera');
 
