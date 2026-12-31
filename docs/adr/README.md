@@ -63,3 +63,10 @@ written down as advice:
   is the only thing that separates a summary from the body it summarises, so
   `mark_contrast` refuses a mark below 3:1 against any body it sits on or shares
   an edge with.
+
+**A question the act has to answer, not a rule it has to satisfy.** After the
+camera moves, what is in the frame that was not there before, or what left it? A
+push into the subject that does not answer that question leaves the rest of the
+frame empty and calls it focus: the learning act's last frame is bottom-left heavy
+for exactly this reason, and the studio act drifts the other way. Sometimes the
+emptiness is the point, and then it is an answer too, but it has to be one.

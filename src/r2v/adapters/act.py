@@ -16,6 +16,10 @@ deck however good each slide was. An act is the unit instead:
   came from stays as the ground: the curve comes down onto the cells it grew from
   and shares an edge with them. A resolve is a claim about a relationship, and a
   frame that shows two layers with a gap makes the opposite claim.
+* the camera answers a question. After a camera move, something is in the frame
+  that was not there, or something left it - or the emptiness is the point and the
+  act says so. A push that decides only where the camera looks leaves the rest of
+  the frame to chance.
 * a summarising mark differs from its body in tone. A traced curve in the same red
   as the cells it traces is invisible, and coverage, quadrants and object share
   are all unchanged by a mark that is not there; ``mark_contrast`` refuses it.
