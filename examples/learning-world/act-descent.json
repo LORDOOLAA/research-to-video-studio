@@ -6,6 +6,12 @@
   "height": 1500
  },
  "synthetic_data": true,
+ "palette": {
+  "ink": "#E8E6E1",
+  "dim": "#6E767E",
+  "accent": "#E0A24B",
+  "ground": "#0C1014"
+ },
  "scenes": [
   {
    "id": "a07",
@@ -529,6 +535,67 @@
    "born": 0.0,
    "source": "where the weight has been, 11",
    "source_sha256": "1cb7a5a344d2b321e531a7eb8dfe372f10da36753d4c6e4ae5eae7b1f4bec733",
+   "_collection": "steps"
+  },
+  {
+   "id": "curve",
+   "type": "polyline",
+   "stroke": "#6E767E",
+   "width": 5,
+   "fill": "none",
+   "points": [
+    [
+     260,
+     940.0
+    ],
+    [
+     388,
+     722.4000000000001
+    ],
+    [
+     516,
+     581.6
+    ],
+    [
+     644,
+     492.0
+    ],
+    [
+     772,
+     434.4
+    ],
+    [
+     900,
+     399.2
+    ],
+    [
+     1028,
+     375.52
+    ],
+    [
+     1156,
+     360.15999999999997
+    ],
+    [
+     1284,
+     350.56
+    ],
+    [
+     1412,
+     344.16
+    ],
+    [
+     1540,
+     339.68
+    ],
+    [
+     1668,
+     337.12
+    ]
+   ],
+   "born": 0.0,
+   "source": "the loss along the way",
+   "source_sha256": "5fd90aa09a239d717604820aced6a40a42d0f64a766f99c05969005f9b5ee004",
    "_collection": "steps"
   },
   {

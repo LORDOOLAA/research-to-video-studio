@@ -36,7 +36,7 @@ from pathlib import Path
 
 from ..core.util import read_json
 
-KINDS = ("circle", "line", "rect", "text")
+KINDS = ("circle", "line", "rect", "text", "polyline")
 
 # How long an object takes to fade in. The page reads this value rather than
 # carrying its own copy, because the difference between an object's arithmetic
@@ -310,10 +310,14 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
     duration = float(act.get("duration_s") or 0.0)
     if duration <= 0:
         raise ActError("an act needs duration_s")
-    ink = identity.get("ink", "#1B1B19")
-    dim = identity.get("ink_dim", "#6B6459")
-    accent = identity.get("accent", "#C2452D")
-    ground = identity.get("ground", "#F4F1EA")
+    # The declaration is the truth: a palette in the act wins over the channel identity,
+    # which is only a default. A spec that sets a dark ground and gets cream is a spec
+    # that does not describe the scene.
+    palette = act.get("palette") or {}
+    ink = palette.get("ink") or identity.get("ink", "#1B1B19")
+    dim = palette.get("dim") or identity.get("ink_dim", "#6B6459")
+    accent = palette.get("accent") or identity.get("accent", "#C2452D")
+    ground = palette.get("ground") or identity.get("ground", "#F4F1EA")
     font = (identity.get("fonts") or {}).get("body", "DejaVu Sans")
 
     world_parts: list[str] = []
@@ -336,6 +340,17 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
                 f'y2="{float(obj.get("y2", 0)):.1f}" stroke="{obj.get("stroke", accent)}" '
                 f'stroke-width="{float(obj.get("width", 2)):.1f}" '
                 f'stroke-opacity="{float(obj.get("opacity", 0.35)):.2f}" opacity="0"/>')
+        elif kind == "polyline":
+            points = obj.get("points") or []
+            if len(points) < 2:
+                raise ActError(f"{oid}: a polyline needs at least two points")
+            # One object, one source, one hash, however many segments it draws.
+            coords = " ".join(f"{float(point[0]):.1f},{float(point[1]):.1f}" for point in points)
+            parts.append(
+                f'<polyline id="{oid}" points="{coords}" fill="none" '
+                f'stroke="{obj.get("stroke", ink)}" stroke-width="{float(obj.get("width", 3)):.1f}" '
+                f'stroke-opacity="{float(obj.get("opacity", 1.0)):.2f}" '
+                f'stroke-linecap="round" stroke-linejoin="round" opacity="0"/>')
         elif kind == "rect":
             parts.append(
                 f'<rect id="{oid}" x="{float(obj.get("x", 0)):.1f}" '
@@ -485,6 +500,7 @@ def render_act(act: dict, identity: dict, workdir: str | Path, fps: int = 30,
     # thing that shrinks. Scaling the coordinates instead moved the type off screen.
     scale = 0.25 if preview else 1.0
     page, facts = build_act_page(act, identity, width, height, scale=scale, clock=clock)
+    ground = (act.get("palette") or {}).get("ground") or identity.get("ground", "#000000")
     workdir = Path(workdir)
     workdir.mkdir(parents=True, exist_ok=True)
     page_path = workdir / "act.html"
@@ -502,13 +518,13 @@ def render_act(act: dict, identity: dict, workdir: str | Path, fps: int = 30,
             part = capture_page(page_path, frames_dir, frames=min(chunk, frames - start),
                                 fps=fps, width=int(width * scale), height=int(height * scale),
                                 alpha=False, seek=True, start=start,
-                                ground=identity.get("ground", "#000000"), chrome=chrome)
+                                ground=ground, chrome=chrome)
             report["frames"] += int(part.get("frames", 0))
     else:
         report = capture_page(page_path, frames_dir, frames=frames, fps=fps,
                               width=int(width * scale), height=int(height * scale),
                               alpha=False, seek=True,
-                              ground=identity.get("ground", "#000000"), chrome=chrome)
+                              ground=ground, chrome=chrome)
     return {"page": str(page_path), "frames": report.get("frames", frames), "fps": fps,
             "width": int(width * scale), "height": int(height * scale),
             "preview": preview, **facts}

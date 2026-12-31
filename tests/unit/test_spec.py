@@ -208,3 +208,40 @@ class BehaviourTests(unittest.TestCase):
                                  "words": [{"word": "one", "start_s": 0.0, "end_s": 1.0}]}]}
         act = expand(spec, narration)
         self.assertEqual(act["objects"][0]["text"], "122")
+
+
+class PolylineTests(unittest.TestCase):
+    def test_a_curve_is_one_object_over_a_collection(self):
+        spec = {"spec_version": 2, "id": "s", "data": {"loss": [1.0, 0.6, 0.4]},
+                "provenance": {"loss": {"class": "synthetic", "locator": "test"}},
+                "timing": {"lead_s": 0.0, "fps": 30, "dwell_s": {}},
+                "collections": {"steps": {"over": "loss", "as": "i"}},
+                "objects": [{"id": "curve", "kind": "polyline", "in": "steps",
+                             "x": "i * 100", "y": "loss[i] * 100", "stroke": "#FFFFFF",
+                             "width": 5, "source": "the loss along the way"}]}
+        narration = {"scenes": [{"id": "a01", "text": "one", "speech_s": 1.0,
+                                 "words": [{"word": "one", "start_s": 0.0, "end_s": 1.0}]}]}
+        act = expand(spec, narration)
+        self.assertEqual(len(act["objects"]), 1)
+        curve = act["objects"][0]
+        self.assertEqual(len(curve["points"]), 3)
+        self.assertEqual(curve["points"][1], [100, 60])
+        self.assertEqual(curve["source"], "the loss along the way")
+
+    def test_a_palette_in_the_spec_wins_over_the_channel_identity(self):
+        from r2v.adapters.act import build_act_page
+        from r2v.core.config import DEFAULTS
+        spec = {"spec_version": 2, "id": "s", "data": {"n": 1},
+                "provenance": {"n": {"class": "synthetic", "locator": "test"}},
+                "timing": {"lead_s": 0.0, "fps": 30, "dwell_s": {}},
+                "palette": {"ink": "#E8E6E1", "ground": "#0C1014"},
+                "collections": {},
+                "objects": [{"id": "t", "kind": "text", "x": 10, "y": 10, "size": 40,
+                             "fill": "palette.ink", "text": "dark", "space": "screen",
+                             "source": "title"}]}
+        narration = {"scenes": [{"id": "a01", "text": "one", "speech_s": 1.0,
+                                 "words": [{"word": "one", "start_s": 0.0, "end_s": 1.0}]}]}
+        act = expand(spec, narration)
+        page, _ = build_act_page(act, DEFAULTS["identity"], 1920, 1080)
+        self.assertIn("#E8E6E1", page)
+        self.assertIn("#0C1014", page)

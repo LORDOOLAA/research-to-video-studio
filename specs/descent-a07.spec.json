@@ -204,6 +204,17 @@
       "source": "where the weight has been, {i}"
     },
     {
+      "id": "curve",
+      "kind": "polyline",
+      "stroke": "palette.dim",
+      "width": 5,
+      "fill": "none",
+      "source": "the loss along the way",
+      "in": "steps",
+      "x": "260 + i * 128",
+      "y": "300 + loss[i] * 640"
+    },
+    {
       "id": "title",
       "kind": "text",
       "x": 74,
@@ -246,7 +257,7 @@
   "provenance": {
     "loss": {
       "class": "synthetic",
-      "locator": "a decaying path, 12 steps; declared synthetic in the scene itself, not a training log"
+      "locator": "a decaying path, 12 steps; declared synthetic in the scene, not a training log"
     }
   },
   "narration": {

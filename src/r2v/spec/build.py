@@ -354,6 +354,19 @@ def expand(spec: dict, narration: dict) -> dict:
         names[name] = None  # declared, expanded on demand below
     for template in spec.get("objects") or []:
         contexts = _collection(spec, template["in"], {**names}) if template.get("in") else [{}]
+        if template.get("kind") == "polyline":
+            # One object, many points: the curve is a thing, not eleven things. Its
+            # points come from a collection so the declaration never carries a literal
+            # coordinate list.
+            points = []
+            for position, context in enumerate(contexts):
+                scope = {**names, **context, "position": position, "count": len(contexts)}
+                points.append([evaluate(template["x"], scope), evaluate(template["y"], scope)])
+            plain = {k: v for k, v in template.items() if k not in ("x", "y")}
+            produced = _object({**plain, "points": points}, {**names}, plan, duration)
+            produced["_collection"] = template.get("in")
+            objects.append(produced)
+            continue
         total = len(contexts)
         # A stagger can follow the collection or a group inside it: a column of cells
         # arrives together, so the stagger is over columns, not over cells.
@@ -440,6 +453,7 @@ def expand(spec: dict, narration: dict) -> dict:
         "id": spec["id"], "duration_s": duration,
         "world": spec.get("world") or {"width": 2400, "height": 1500},
         "synthetic_data": bool((spec.get("data") or {}).get("synthetic", False)),
+        "palette": spec.get("palette") or {},
         "scenes": [{"id": scene["id"], "start_s": scene["start_s"], "end_s": scene["end_s"],
                     "idea": (spec.get("ideas") or {}).get(scene["id"], ""), "frames": scene["frames"]}
                    for scene in plan["scenes"]],

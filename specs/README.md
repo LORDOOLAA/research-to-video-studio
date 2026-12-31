@@ -47,6 +47,10 @@ composition fault caught in data costs nothing; the same fault caught in a rende
 an afternoon. That is the case for declaring scenes rather than coding them, and it is
 the case for running the cheap checks on the declaration rather than on the output.
 
+**The declaration is the truth.** A palette in the spec wins over the channel identity,
+which is only a default: a spec that sets a dark ground and gets cream is a spec that does
+not describe the scene.
+
 ## The vocabulary
 
 ```json
@@ -88,6 +92,13 @@ the case for running the cheap checks on the declaration rather than on the outp
   before it, a property could only interpolate between two states, and a ball rolling
   down a curve could not be declared at all.
 - **A singleton** needs no collection. An object with no `in` is a collection of one.
+- **A polyline** is one object whose points come from a collection:
+  `{"kind": "polyline", "in": "points", "x": "...", "y": "..."}`. It is one thing for
+  provenance, identity and hashing, however many segments it draws, and it stays
+  declarative because its points are a collection rather than a literal coordinate list.
+  It is designed to be transitionable - a draw-on would be a keyframe on a `draw`
+  property from 0 to 1 - but the draw-on itself is not built, because no declaration has
+  asked for it.
 - **A stagger** says when a group arrives: `from`, `to`, and optionally `stagger_by`,
   so a column of cells arrives together while the columns arrive in turn.
 - **A provenance block** gives every datum a class and a locator. A datum with no
