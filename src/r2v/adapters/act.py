@@ -507,19 +507,28 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
     const az = cam.azimuth ?? 0, el = cam.elevation ?? 0;
     const perspective = cam.perspective ?? 9000;
     const zoom = cam.zoom ?? 1;
-    const dx = point[0] - (cam.x ?? 0), dy = point[1] - (cam.y ?? 0), dz = point[2] || 0;
+    // distance is measured from the object's own centre on the view axis, not from the
+    // plane the sheet started in, so a distance smaller than the object's radius puts the
+    // camera inside it - the shot the take ends on.
+    const dz = (point[2] || 0) - (cam.aim_z ?? 0);
+    const dx = point[0] - (cam.x ?? 0), dy = point[1] - (cam.y ?? 0);
     const rx = dx * Math.cos(az) + dz * Math.sin(az);
     const rz = -dx * Math.sin(az) + dz * Math.cos(az);
     const sy = dy * Math.cos(el) - rz * Math.sin(el);
     const depth = dy * Math.sin(el) + rz * Math.cos(el);
-    // The perspective distance is declared, not chosen here: it is the one number that
-    // decides how strongly the far side of an object recedes.
+    // Three numbers say how big things appear, and they are not free of each other.
+    // distance is where the camera sits on the view axis, perspective is its focal
+    // length, and zoom is the scale at the aim point - so zoom = perspective / distance
+    // and the build refuses a camera whose three disagree. distance may be smaller than
+    // the object: that is the only way a camera gets inside a tube and looks along it.
+    // A camera with no distance keeps the old reading, one focal length away.
     // A point at or behind the camera plane has no image. Dividing anyway draws it
     // mirrored and enormous, a plausible-looking frame of nothing, so the projection
     // refuses and the caller counts what it refused.
-    if (perspective + depth < 1) return null;
-    const k = perspective / (perspective + depth);
-    return [WIDTH / 2 + rx * zoom * k, HEIGHT / 2 + sy * zoom * k, k];
+    const fromCamera = (cam.distance == null ? perspective : cam.distance) + depth;
+    if (fromCamera < 1) return null;
+    const k = perspective / fromCamera;
+    return [WIDTH / 2 + rx * k, HEIGHT / 2 + sy * k, k];
   }}
 
   window.seek = function (t) {{

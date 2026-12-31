@@ -28,7 +28,7 @@
       "radius_world": 339.64,
       "span_turns": 1
     },
-    "note": "This is the accepted twenty-second take, declared in this shape. What the shape expresses: 9409 dots on a 97 by 97 lattice, their radius, the accent row, and the camera as a 2D pan and zoom path derived from the take's orbit (x and y are the aim point in world units, zoom is 2400 divided by the visible world width). What it does not express, and the reason this file exists: (1) the roll itself. The take deforms the whole collection from a flat sheet to a cylinder of radius 1326 about its own vertical axis, driven by one scalar that runs 0 to 1 between 0.6 s and 5.6 s; there is no collection-level deformation with a time parameter in this shape, and writing it as 9409 keyframed positions would be a different scene, not the same one. (2) The orbit. The take's camera moves in three dimensions around the tube, rising from the sheet's height to 2170 above the top rim and back down; x, y and zoom can reproduce the framing at each keyframe but not the change of viewpoint that reveals the open end, which is the whole point of the middle beat. (3) A row accent. The accent is one of ninety seven rows, 97 dots lit together as a ring; the where clause in the shape filters to a single member, not to a row."
+    "note": "This is the accepted twenty-second take, declared in this shape. What the shape expresses: 9409 dots on a 97 by 97 lattice, their radius, the accent row, and the camera as a 2D pan and zoom path derived from the take's orbit (x and y are the aim point in world units, zoom is 2400 divided by the visible world width). What it does not express, and the reason this file exists: (1) the roll itself. The take deforms the whole collection from a flat sheet to a cylinder of radius 1326 about its own vertical axis, driven by one scalar that runs 0 to 1 between 0.6 s and 5.6 s; there is no collection-level deformation with a time parameter in this shape, and writing it as 9409 keyframed positions would be a different scene, not the same one. (2) The orbit. The take's camera moves in three dimensions around the tube, rising from the sheet's height to 2170 above the top rim and back down; x, y and zoom can reproduce the framing at each keyframe but not the change of viewpoint that reveals the open end, which is the whole point of the middle beat. (3) A row accent. The accent is one of ninety seven rows, 97 dots lit together as a ring; the where clause in the shape filters to a single member, not to a row. Camera values are derived from the take, not chosen. Three numbers are measured on each film frame: the dot-diameter gradient across the wall, the gradient down the frame, and the median dot pitch. The two gradients give the distance and the elevation; the pitch gives the scale at the aim point (zoom = pitch / 22); the focal length follows from zoom x distance, which is the relation the build enforces. Measured and fitted: 0.5 s 1.04 across, 1.01 down, 31.9 px -> 5.5R at 0.00 rad; 3.0 s 2.20, 1.33, 81.9 px (this frame is unreliable: only 269 of 9409 dots separate, so its pitch and gradients are not trustworthy and its values are the best fit to bad numbers); 5.6 s 1.41, 1.09, 30.5 px -> 3.2R at 0.10; 10.0 s 1.08, 1.18, 24.2 px -> 20R at 1.25 (the search stopped at 20R, so that distance is a lower bound); 16.0 s 1.12, 1.16, 30.5 px -> 14R at 1.00; 19.5 s 1.06, 1.13, 43.0 px -> 20R at 1.10. The 14.0 key is interpolated between the 10.0 and 16.0 measurements. What the fit does not reproduce is the object's width in frame: the film's wall spans 0.68 to 1.00 of the width at these times and this geometry gives about 0.40 at every one of them. That is not a camera value - it is the ratio of the tube's radius to its dot pitch, which a one-turn wrap of 97 dots fixes at 15.4 pitches, and the film's frames imply about 27. Either the take wraps more than one turn or its lattice has more dots around the circumference than this port declares."
   },
   "provenance": {
     "rows": {
@@ -132,49 +132,55 @@
       "t": 0.0,
       "x": 1200,
       "y": 750,
-      "zoom": 0.9,
+      "zoom": 1.45,
       "elevation": 0.0,
-      "perspective": 1200
+      "perspective": 2709,
+      "distance": 1868.0
     },
     {
       "t": 2.8,
       "x": 1200,
       "y": 750,
-      "zoom": 1.1,
-      "elevation": 0.25,
-      "perspective": 1200
+      "zoom": 1.42,
+      "elevation": 0.15,
+      "perspective": 483,
+      "distance": 340.0
     },
     {
       "t": 5.6,
       "x": 1200,
       "y": 750,
-      "zoom": 1.2,
-      "elevation": 0.55,
-      "perspective": 1200
+      "zoom": 1.39,
+      "elevation": 0.1,
+      "perspective": 1511,
+      "distance": 1087.0
     },
     {
       "t": 10.0,
       "x": 1200,
       "y": 750,
-      "zoom": 1.0,
-      "elevation": 1.05,
-      "perspective": 1200
+      "zoom": 1.1,
+      "elevation": 1.25,
+      "perspective": 7472,
+      "distance": 6793.0
     },
     {
       "t": 14.0,
       "x": 1200,
       "y": 750,
-      "zoom": 1.1,
-      "elevation": 0.6,
-      "perspective": 1200
+      "zoom": 1.29,
+      "elevation": 1.08,
+      "perspective": 7026,
+      "distance": 5434.0
     },
     {
       "t": 20.0,
       "x": 1200,
       "y": 750,
-      "zoom": 1.6,
-      "elevation": 0.2,
-      "perspective": 1200
+      "zoom": 1.95,
+      "elevation": 1.1,
+      "perspective": 13246,
+      "distance": 6793.0
     }
   ]
 }

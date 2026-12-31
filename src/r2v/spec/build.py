@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import ast
 import hashlib
+import math
 import operator
 from pathlib import Path
 
@@ -667,6 +668,13 @@ def expand(spec: dict, narration: dict) -> dict:
             raise SpecError(f"{obj['id']}: deform {name!r} is not declared. Declared: "
                             f"{', '.join(sorted(deformations)) or 'none'}")
         obj["deform"] = deformations[name]
+    camera = _camera(spec, names, plan, duration)
+    depth_centre = _depth_centre(objects)
+    for key in camera:
+        key["aim_z"] = depth_centre
+    problems = check_camera(camera, objects)
+    if problems:
+        raise SpecError("the camera cannot be where it says it is:\n  " + "\n  ".join(problems))
     problems = check_followers(objects)
     if problems:
         raise SpecError("the spec's followers do not match what they follow:\n  "
@@ -684,7 +692,7 @@ def expand(spec: dict, narration: dict) -> dict:
         "scenes": [{"id": scene["id"], "start_s": scene["start_s"], "end_s": scene["end_s"],
                     "idea": (spec.get("ideas") or {}).get(scene["id"], ""), "frames": scene["frames"]}
                    for scene in plan["scenes"]],
-        "camera": _camera(spec, names, plan, duration),
+        "camera": camera,
         "narration": {"scenes": [{"id": s["id"], "text": s["text"], "words": s["words"]}
                                  for s in plan["scenes"]]},
         "objects": objects,
@@ -788,8 +796,88 @@ def _object(template: dict, scope: dict, plan: dict, duration: float) -> dict:
 # What a camera key can say. The page reads these and nothing else, so a field
 # outside this list is a bookkeeping word that would reach the act and be ignored
 # there - the same defect the object property map exists to stop.
-CAMERA_FIELDS = ("t", "x", "y", "zoom", "azimuth", "elevation", "perspective")
+CAMERA_FIELDS = ("t", "x", "y", "zoom", "azimuth", "elevation", "perspective",
+                 "distance")
 CAMERA_WORDS = ("t_word", "occurrence", "scene")
+
+
+def _depth_centre(objects: list[dict]) -> float:
+    """The middle of the scene's depth, which is what a camera's distance is measured from."""
+    deepest = 0.0
+    for obj in objects:
+        deform = obj.get("deform") or {}
+        if deform.get("kind") != "wrap":
+            continue
+        amounts = [float(value) for _, value in (deform.get("amount") or [])]
+        deepest = max(deepest, 2.0 * float(deform["radius"]) * max(amounts or [0.0]))
+    return round(deepest / 2.0, 3)
+
+
+def check_camera(keys: list[dict], objects: list[dict]) -> list[str]:
+    """distance, perspective and zoom are three ways of saying how big things appear.
+
+    They are not independent. The scale at the aim point is the focal length over the
+    distance, so a key that declares all three without that relation is a camera that
+    cannot exist - the same class of defect as a radius and a span that do not close.
+    The check names the value that would work.
+
+    The other impossibility is geometric: a point at or behind the camera plane has no
+    image. The camera may be inside the object, so there is no floor on the distance
+    other than this one, and when a key breaks it the build names the distance that
+    would keep every point in front of the lens.
+    """
+    problems: list[str] = []
+    if not keys:
+        return problems
+    ys = [float(o.get("y", 0)) for o in objects if isinstance(o.get("y"), (int, float))]
+    y_lo, y_hi = (min(ys), max(ys)) if ys else (0.0, 0.0)
+    z_hi = 0.0
+    for obj in objects:
+        deform = obj.get("deform") or {}
+        if deform.get("kind") != "wrap":
+            continue
+        amounts = [float(value) for _, value in (deform.get("amount") or [])]
+        z_hi = max(z_hi, 2.0 * float(deform["radius"]) * max(amounts or [0.0]))
+    for key in keys:
+        where = f"camera key at t={key.get('t')}"
+        sees_depth = bool(key.get("azimuth")) or bool(key.get("elevation")) or z_hi > 0
+        distance = key.get("distance")
+        if distance is None:
+            if sees_depth:
+                problems.append(f"{where}: this camera sees depth, so it has to say how far "
+                                f"away it is. Declare 'distance' in world units; zoom then "
+                                f"means the scale at the aim point.")
+            continue
+        distance = float(distance)
+        zoom = float(key.get("zoom", 1.0))
+        perspective = float(key.get("perspective", 9000))
+        wanted = zoom * distance
+        if wanted and abs(perspective - wanted) > 0.02 * abs(wanted):
+            problems.append(f"{where}: zoom {zoom:g} at distance {distance:g} puts the aim "
+                            f"point at {wanted:.0f} on screen, but perspective is "
+                            f"{perspective:g}. The focal length that agrees is "
+                            f"{wanted:.0f}.")
+        elevation = float(key.get("elevation") or 0.0)
+        sin, cos = math.sin(elevation), math.cos(elevation)
+        centre = float(key.get("aim_z") or 0.0)
+        corners = [y * sin + (z - centre) * cos
+                   for y in (y_lo, y_hi) for z in (0.0, z_hi)]
+        deepest = min(corners)
+        if distance <= 0:
+            problems.append(f"{where}: distance {distance:g} is not a distance. It is measured "
+                            f"from the object's centre on the view axis, so the smallest value "
+                            f"that means anything is greater than zero.")
+            continue
+        # A camera inside the object legitimately has part of it behind the lens - that is
+        # what an inside shot is. A camera outside the object that still cuts it is a
+        # declaration that cannot be true.
+        inside = distance < -deepest
+        if distance + deepest < 1.0 and not inside:
+            problems.append(f"{where}: at distance {distance:g} and elevation {elevation:g}, "
+                            f"{abs(distance + deepest):.0f} of the scene falls at or behind "
+                            f"the camera plane. The nearest distance that keeps every point "
+                            f"in front is {1.0 - deepest:.0f}.")
+    return problems
 
 
 def _camera(spec: dict, names: dict, plan: dict, duration: float) -> list[dict]:

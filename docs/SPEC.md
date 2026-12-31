@@ -25,7 +25,8 @@ six-scene episode):
 | Space | `space: screen` vs world | the camera never touches screen space |
 | Numeric transitions | `from_X` / `to_X` / `from_at` / `to_at` | x, y, r, text, fill, stroke-width |
 | Discrete swaps | `fill`, `text` at a time | a colour or a word changes in place |
-| Camera | keyframes on x, y, zoom, azimuth, elevation, perspective, eased | can be keyed to a spoken word; a field outside that list refuses, the way an unknown object property does |
+| Camera | keyframes on x, y, zoom, azimuth, elevation, perspective, distance, eased | can be keyed to a spoken word; a field outside that list refuses, the way an unknown object property does |
+| Camera position | `distance` along the view axis, measured from the object's own depth centre | may be smaller than the object, which is how a camera gets inside a tube; `zoom = perspective / distance` is enforced, and a camera outside the object that still cuts it refuses with the nearest distance that works |
 | Timing from the voice | lead + measured read + dwell, frame-quantised | the act's length is derived |
 | Cues | word -> absolute act time, refuses if the word is absent | measured word times from the audio |
 | Perceptual onset | `cue_onset(word)` = word - fade/2 | computed from `FADE_S`, not typed |

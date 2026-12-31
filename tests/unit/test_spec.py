@@ -383,9 +383,47 @@ class CameraTests(unittest.TestCase):
                             "words": [{"word": "one", "start_s": 0.0, "end_s": 1.0}]}]}
 
     def test_a_declared_perspective_reaches_the_camera(self):
-        act = expand(self._spec({"t": 0, "x": 0, "y": 0, "zoom": 1,
-                                 "elevation": 0.2, "perspective": 1200}), self._narration())
+        act = expand(self._spec({"t": 0, "x": 0, "y": 0, "zoom": 1, "elevation": 0.2,
+                                 "distance": 1200, "perspective": 1200}), self._narration())
         self.assertEqual(act["camera"][0]["perspective"], 1200)
+
+    def test_a_camera_that_sees_depth_has_to_say_how_far_away_it_is(self):
+        with self.assertRaises(SpecError) as caught:
+            expand(self._spec({"t": 0, "zoom": 1, "elevation": 0.2}), self._narration())
+        self.assertIn("distance", str(caught.exception))
+
+    def test_zoom_perspective_and_distance_have_to_agree(self):
+        with self.assertRaises(SpecError) as caught:
+            expand(self._spec({"t": 0, "zoom": 2, "elevation": 0.2,
+                               "distance": 500, "perspective": 2000}), self._narration())
+        message = str(caught.exception)
+        self.assertIn("The focal length that agrees is 1000", message)
+
+    def test_the_camera_may_sit_inside_the_object(self):
+        spec = self._spec({"t": 0, "zoom": 1, "elevation": 0.0,
+                           "distance": 40, "perspective": 40})
+        spec["deformations"] = {"roll": {"kind": "wrap", "axis": "vertical", "centre": 10,
+                                         "radius": 4.77, "span": 1,
+                                         "amount": {"keys": [{"t": 0, "v": 0},
+                                                             {"t": 1, "v": 1}]}}}
+        for obj in spec["objects"]:
+            obj["deform"] = "roll"
+        act = expand(spec, self._narration())
+        self.assertEqual(act["camera"][0]["distance"], 40)
+        self.assertGreater(act["camera"][0]["aim_z"], 0)
+
+    def test_a_camera_outside_the_object_that_cuts_it_refuses(self):
+        spec = self._spec({"t": 0, "zoom": 1, "elevation": 0.0,
+                           "distance": 5.0, "perspective": 5.0})
+        spec["deformations"] = {"roll": {"kind": "wrap", "axis": "vertical", "centre": 10,
+                                         "radius": 4.77, "span": 1,
+                                         "amount": {"keys": [{"t": 0, "v": 0},
+                                                             {"t": 1, "v": 1}]}}}
+        for obj in spec["objects"]:
+            obj["deform"] = "roll"
+        with self.assertRaises(SpecError) as caught:
+            expand(spec, self._narration())
+        self.assertIn("camera plane", str(caught.exception))
 
     def test_an_unknown_camera_field_refuses_and_lists_the_real_ones(self):
         with self.assertRaises(SpecError) as caught:
