@@ -29,7 +29,12 @@ import hashlib
 import operator
 from pathlib import Path
 
-SPEC_VERSION = 1
+SPEC_VERSION = 2
+
+
+_NUMERIC_FIELDS = {"x", "y", "w", "h", "r", "x1", "y1", "x2", "y2", "size", "rx",
+                   "width", "opacity", "from_at", "to_at", "born", "dies", "from_r",
+                   "to_r", "from_width", "to_width"}
 
 
 class SpecError(RuntimeError):
@@ -219,6 +224,56 @@ def check_data_provenance(spec: dict) -> list[str]:
     return problems
 
 
+def check_narration(spec: dict, narration: dict) -> None:
+    """A cue must resolve against the take it was written for, or refuse.
+
+    A spec that carries dwell times and no narration identity can resolve a cue against
+    a different take silently - the stale-artifact failure the clock exists to refuse,
+    one level up.
+    """
+    declared = spec.get("narration") or {}
+    uses_cues = "cue(" in __import__("json").dumps(spec)
+    if not declared:
+        if uses_cues:
+            raise SpecError("the spec calls cue() but names no narration artifact, so a cue "
+                            "cannot be bound to a take")
+        return
+    import hashlib
+    import json as _json
+
+    digest = hashlib.sha256(_json.dumps(narration, sort_keys=True).encode("utf-8")).hexdigest()
+    if declared.get("sha256") and declared["sha256"] != digest:
+        raise SpecError(
+            f"the narration artifact does not match the spec: spec says {declared['sha256'][:12]}, "
+            f"this file is {digest[:12]}")
+
+
+def check_claims(spec: dict) -> list[str]:
+    """A number on screen needs a ledger row, synthetic or not."""
+    problems = []
+    claims = spec.get("claims") or {}
+    for name, rule in (spec.get("behaviours") or {}).items():
+        if rule.get("kind") not in ("live_count", "value_of"):
+            continue
+        claim = rule.get("claim")
+        if not claim:
+            problems.append(f"behaviour {name!r} puts a number on screen with no claim")
+        elif claim not in claims:
+            problems.append(f"behaviour {name!r} cites claim {claim!r}, which is not declared")
+        elif not claims[claim].get("locator"):
+            problems.append(f"claim {claim!r} has no locator")
+    return problems
+
+
+def check_plateau(spec: dict, heights: list, plateau: int) -> list[str]:
+    """The plateau is a claim about the data: every column in it is the same height."""
+    first = heights[0]
+    wrong = [index for index in range(min(plateau + 1, len(heights))) if heights[index] != first]
+    if wrong:
+        return [f"the plateau runs to column {plateau} but column(s) {wrong} are not {first} high"]
+    return []
+
+
 def _timing(spec: dict, narration: dict) -> dict:
     """Scene windows from the measured read, quantised to frames."""
     from ..adapters.clock import build_clock
@@ -263,6 +318,10 @@ def expand(spec: dict, narration: dict) -> dict:
     problems = check_data_provenance(spec)
     if problems:
         raise SpecError("the spec's data is not traceable:\n  " + "\n  ".join(problems))
+    problems = check_claims(spec)
+    if problems:
+        raise SpecError("the spec shows numbers that are not in the ledger:\n  " + "\n  ".join(problems))
+    check_narration(spec, narration)
     plan = _timing(spec, narration)
     duration = plan["duration_s"]
     fps = plan["fps"]
@@ -276,6 +335,10 @@ def expand(spec: dict, narration: dict) -> dict:
     # than "data.heights[col]": the shortest readable form wins.
     names.update(spec.get("data") or {})
     names.update(_derived(spec, names))
+    if "plateau" in names and isinstance(spec.get("data", {}).get("heights"), list):
+        wrong = check_plateau(spec, spec["data"]["heights"], int(names["plateau"]))
+        if wrong:
+            raise SpecError("the spec's plateau does not match its data:\n  " + "\n  ".join(wrong))
 
     objects: list[dict] = []
     for name in (spec.get("collections") or {}):
@@ -297,7 +360,9 @@ def expand(spec: dict, narration: dict) -> dict:
                 index = rank[context[by]]
                 scope = {**names, **context, "position": index, "count": len(order),
                          "fraction": (index / (len(order) - 1)) if len(order) > 1 else 0.0}
-                objects.append(_object(template, scope, plan, duration))
+                produced = _object(template, scope, plan, duration)
+                produced["_collection"] = template.get("in")
+                objects.append(produced)
             continue
         for position, context in enumerate(contexts):
             scope = {**names, **context, "position": position, "count": total,
@@ -306,11 +371,17 @@ def expand(spec: dict, narration: dict) -> dict:
                 obj = _object(template, scope, plan, duration)
             except SpecError as error:
                 raise SpecError(f"{template.get('id', '?')}: {error}") from None
+            obj["_collection"] = template.get("in")
             objects.append(obj)
 
     # Behaviours are resolved once the whole act exists, because a live count is a
     # fact about other objects: "cells lit" is the number of cells that exist now.
     behaviours = (spec.get("behaviours") or {})
+    for position, obj in enumerate(objects):
+        if obj.pop("_dies_next", None):
+            following = [other for other in objects[position + 1:]
+                         if other.get("_collection") == obj.get("_collection")]
+            obj["dies"] = round(following[0]["born"], 3) if following else round(duration, 3)
     for obj in objects:
         name = obj.pop("_live_of", None)
         if not name:
@@ -319,9 +390,21 @@ def expand(spec: dict, narration: dict) -> dict:
         if rule is None:
             raise SpecError(f"{obj['id']}: {name!r} is not a declared behaviour")
         if rule.get("kind") == "live_count":
-            prefix = rule.get("id_prefix", "")
-            count = sum(1 for other in objects
-                        if other["id"].startswith(prefix) and other.get("born", 0) <= obj["born"] + 1e-6)
+            # "Lit" is a fact about time, not about an id: the count is the objects of
+            # that collection that exist at this moment, which is what is on screen.
+            collection = rule.get("collection")
+            if not collection:
+                raise SpecError(f"{obj['id']}: live_count {name!r} names no collection to count")
+            wanted = [collection] if isinstance(collection, str) else list(collection)
+            count = 0
+            for other in objects:
+                if other.get("_collection") not in wanted:
+                    continue
+                if other.get("born", 0.0) > obj["born"] + 1e-6:
+                    continue
+                if other.get("dies") is not None and other["dies"] <= obj["born"] + 1e-6:
+                    continue
+                count += 1
             obj["text"] = rule.get("format", "{value}").format(value=count)
         elif rule.get("kind") == "value_of":
             # The counter shows the datum itself, through the same format, so a reader
@@ -355,7 +438,17 @@ def _object(template: dict, scope: dict, plan: dict, duration: float) -> dict:
     for key, value in template.items():
         if key in ("id", "kind", "in", "born", "dies", "source", "live_count_of"):
             continue
-        obj[key] = evaluate(value, scope) if isinstance(value, str) and is_binding(value, scope) else value
+        if isinstance(value, str) and is_binding(value, scope):
+            obj[key] = evaluate(value, scope)
+        elif isinstance(value, str) and key in _NUMERIC_FIELDS:
+            # A field's type decides: a numeric field takes a number or an expression,
+            # a text field is a literal unless it names a binding.
+            try:
+                obj[key] = float(value)
+            except ValueError:
+                obj[key] = value
+        else:
+            obj[key] = value
     if template.get("stagger"):
         # "born between this moment and that moment" is how a group arrives; the
         # windows are usually words, so a re-recorded read moves the whole group.
@@ -383,6 +476,10 @@ def _object(template: dict, scope: dict, plan: dict, duration: float) -> dict:
     # at this moment, which is what is on screen, rather than a number computed ahead.
     if template.get("live_count_of"):
         obj["_live_of"] = template["live_count_of"]
+    if template.get("dies_next"):
+        # A run of labels that replaces itself: each one dies when the next arrives, so
+        # one is alive at a time. Fourteen overlapping counters is what this prevents.
+        obj["_dies_next"] = template["dies_next"]
     source = template.get("source") or obj["id"]
     obj["source"] = _interpolate(source, scope)
     obj["source_sha256"] = source_hash(obj["source"])
@@ -394,12 +491,10 @@ def _camera(spec: dict, names: dict, plan: dict, duration: float) -> list[dict]:
     for key in spec.get("camera") or []:
         entry = {}
         for field, value in key.items():
-            if field == "t_word":
-                entry["t_word"] = value
-                continue
-            if field == "scene":
-                entry["scene"] = value
-                continue
+            if field in ("t_word", "scene"):
+                raise SpecError(
+                    "a camera key uses t_word/scene; express it as t: \"cue('scene', 'word')\" "
+                    "so there is one timing mechanism rather than two")
             entry[field] = evaluate(value, names) if isinstance(value, str) and is_binding(value, names) else value
         keys.append(entry)
     return keys

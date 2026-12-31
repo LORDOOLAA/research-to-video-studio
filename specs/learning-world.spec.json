@@ -1,5 +1,5 @@
 {
-  "spec_version": 1,
+  "spec_version": 2,
   "id": "learning-world",
   "title": "The lit frontier of a table is the accuracy curve",
   "world": {
@@ -56,7 +56,11 @@
   "behaviours": {
     "cells_lit": {
       "kind": "live_count",
-      "id_prefix": "cell_",
+      "collection": [
+        "cells_plateau",
+        "cells_climb"
+      ],
+      "claim": "cells-lit-is-synthetic",
       "rule": "a counter equals what is on screen"
     }
   },
@@ -124,6 +128,12 @@
       "over": "heights",
       "as": "col",
       "where": "col > plateau"
+    },
+    "single_unit": {
+      "repeat": {
+        "count": 1
+      },
+      "as": "one"
     }
   },
   "objects": [
@@ -249,17 +259,18 @@
       "fill": "palette.ink",
       "weight": "600",
       "space": "screen",
-      "live_count_of": "cells_lit",
       "stagger": {
         "from": "0.30",
         "to": "cue('a01', 'most') - 0.2"
       },
-      "source": "counter at column {col}"
+      "source": "counter at column {col}",
+      "dies_next": "columns",
+      "live_count_of": "cells_lit"
     },
     {
       "id": "unit_{col}",
       "kind": "text",
-      "in": "columns",
+      "in": "single_unit",
       "x": 1680,
       "y": 988,
       "size": 28,
@@ -287,11 +298,10 @@
       "zoom": 0.86
     },
     {
-      "t_word": "curve",
-      "scene": "a03",
       "x": 1180,
       "y": 760,
-      "zoom": 0.88
+      "zoom": 0.88,
+      "t": "cue('a03', 'curve')"
     },
     {
       "t": "min(duration, cue('a03', 'curve') + 1.2)",
@@ -314,6 +324,16 @@
     "rows": {
       "class": "synthetic",
       "locator": "the grid's height in cells, chosen for this act"
+    }
+  },
+  "narration": {
+    "path": "examples/learning-world/narration-timed.json",
+    "sha256": "3401e4b4e6379fe486eca01e6b69bb79a66253b4c14d1c046323d527e3b16597"
+  },
+  "claims": {
+    "cells-lit-is-synthetic": {
+      "class": "synthetic",
+      "locator": "the lit-cell count follows from heights, which is a sampled logistic curve, not a training log"
     }
   }
 }

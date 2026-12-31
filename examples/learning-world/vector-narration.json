@@ -1,0 +1,93 @@
+{
+  "scenes": [
+    {
+      "id": "b01",
+      "text": "Every arrow here points the same way.",
+      "speech_s": 2.6,
+      "words": [
+        {
+          "word": "every",
+          "start_s": 0.0,
+          "end_s": 0.4
+        },
+        {
+          "word": "arrow",
+          "start_s": 0.4,
+          "end_s": 0.8
+        },
+        {
+          "word": "here",
+          "start_s": 0.8,
+          "end_s": 1.2
+        },
+        {
+          "word": "points",
+          "start_s": 1.2,
+          "end_s": 1.6
+        },
+        {
+          "word": "the",
+          "start_s": 1.6,
+          "end_s": 2.0
+        },
+        {
+          "word": "same",
+          "start_s": 2.0,
+          "end_s": 2.4
+        },
+        {
+          "word": "way",
+          "start_s": 2.4,
+          "end_s": 2.8
+        }
+      ]
+    },
+    {
+      "id": "b02",
+      "text": "Then they turn, each to its own slope.",
+      "speech_s": 2.8,
+      "words": [
+        {
+          "word": "then",
+          "start_s": 0.0,
+          "end_s": 0.4
+        },
+        {
+          "word": "they",
+          "start_s": 0.4,
+          "end_s": 0.8
+        },
+        {
+          "word": "turn",
+          "start_s": 0.8,
+          "end_s": 1.2
+        },
+        {
+          "word": "each",
+          "start_s": 1.2,
+          "end_s": 1.6
+        },
+        {
+          "word": "to",
+          "start_s": 1.6,
+          "end_s": 2.0
+        },
+        {
+          "word": "its",
+          "start_s": 2.0,
+          "end_s": 2.4
+        },
+        {
+          "word": "own",
+          "start_s": 2.4,
+          "end_s": 2.8
+        },
+        {
+          "word": "slope",
+          "start_s": 2.8,
+          "end_s": 3.2
+        }
+      ]
+    }
+  ]
+}

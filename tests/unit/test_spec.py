@@ -43,6 +43,37 @@ class ExpandTests(unittest.TestCase):
                          sorted(o["id"] for o in reference["objects"]))
         self.assertAlmostEqual(self.act["duration_s"], reference["duration_s"], places=3)
 
+    def test_only_one_counter_is_alive_at_a_time(self):
+        counters = [o for o in self.act["objects"] if o["id"].startswith("count_")]
+        self.assertGreater(len(counters), 1)
+        for when in (1.0, 5.0, 12.0, 18.0):
+            alive = [c for c in counters if c["born"] <= when < c.get("dies", 1e9)]
+            self.assertEqual(len(alive), 1, f"at {when}s: {[c['id'] for c in alive]}")
+
+    def test_one_unit_is_on_screen_not_fourteen(self):
+        units = [o for o in self.act["objects"] if o["id"].startswith("unit_")]
+        self.assertEqual(len(units), 1)
+
+    def test_a_renamed_narration_refuses(self):
+        spec = load(SPEC)
+        spec["narration"]["sha256"] = "0" * 64
+        with self.assertRaises(SpecError):
+            expand(spec, load(NARRATION))
+
+    def test_a_number_with_no_claim_refuses(self):
+        spec = load(SPEC)
+        spec["behaviours"]["cells_lit"].pop("claim")
+        with self.assertRaises(SpecError) as caught:
+            expand(spec, load(NARRATION))
+        self.assertIn("no claim", str(caught.exception))
+
+    def test_a_plateau_that_does_not_match_the_data_refuses(self):
+        spec = load(SPEC)
+        spec["data"]["heights"] = [6, 6, 7, 6, 6, 7, 8, 9, 10, 11, 11, 12, 12, 12]
+        with self.assertRaises(SpecError) as caught:
+            expand(spec, load(NARRATION))
+        self.assertIn("plateau", str(caught.exception))
+
     def test_positions_match_the_reference(self):
         reference = {o["id"]: o for o in read_json(REFERENCE)["objects"]}
         for obj in self.act["objects"]:
@@ -97,7 +128,7 @@ class ProvenanceTests(unittest.TestCase):
 
 class ScheduleTests(unittest.TestCase):
     def _spec(self, stagger: dict) -> dict:
-        return {"spec_version": 1, "id": "s", "data": {"heights": [1, 1, 1]},
+        return {"spec_version": 2, "id": "s", "data": {"heights": [1, 1, 1]},
                 "provenance": {"heights": {"class": "synthetic", "locator": "test"}},
                 "timing": {"lead_s": 0.0, "fps": 30, "dwell_s": {}},
                 "collections": {"items": {"repeat": {"count": 3}, "as": "i"}},
@@ -125,11 +156,12 @@ class ScheduleTests(unittest.TestCase):
 
 class BehaviourTests(unittest.TestCase):
     def test_a_value_behaviour_shows_the_datum_through_its_format(self):
-        spec = {"spec_version": 1, "id": "s", "data": {"answer": 122},
+        spec = {"spec_version": 2, "id": "s", "data": {"answer": 122},
                 "provenance": {"answer": {"class": "synthetic", "locator": "test"}},
                 "timing": {"lead_s": 0.0, "fps": 30, "dwell_s": {}},
                 "behaviours": {"the_answer": {"kind": "value_of", "name": "answer",
-                                              "format": "{value:,}"}},
+                                              "format": "{value:,}", "claim": "the-answer"}},
+                "claims": {"the-answer": {"class": "synthetic", "locator": "test"}},
                 "collections": {},
                 "objects": [{"id": "n", "kind": "text", "x": 0, "y": 0, "size": 40,
                              "live_count_of": "the_answer", "source": "answer"}]}
