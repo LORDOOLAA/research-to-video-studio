@@ -13,6 +13,11 @@ artifacts/
 media/
 projects/
 
+# An act is versioned: collect_act.py writes acts/<slug>/{spec,text} plus a
+# manifest, deliberately not artifacts/ or media/. Git cannot re-include a file
+# inside an ignored directory, so a "!acts/" line here would not rescue
+# acts/<slug>/artifacts/ from the rules above; keeping the act's own directory
+# names out of those rules is what makes it committable.
 # Secrets and local configuration
 .env
 .env.*
