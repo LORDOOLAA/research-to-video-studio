@@ -313,7 +313,9 @@ def check_data_is_used(spec: dict) -> list[str]:
     import json as _json
 
     problems = []
-    text = _json.dumps(spec.get("objects") or []) + _json.dumps(spec.get("camera") or [])
+    # A datum read by a collection definition is read: "rows": "cols" is a use.
+    text = (_json.dumps(spec.get("objects") or []) + _json.dumps(spec.get("camera") or [])
+            + _json.dumps(spec.get("collections") or {}) + _json.dumps(spec.get("derived") or {}))
     for key in (spec.get("data") or {}):
         if key in ("synthetic", "note", "rows"):
             continue
