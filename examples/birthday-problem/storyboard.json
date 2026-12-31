@@ -16,10 +16,11 @@
         "eyebrow": "the birthday problem",
         "title": "23 people. Even odds.",
         "lines": [
-          "Most people guess nearer 183.",
-          "The real answer is 23."
+          "Most people guess nearer 183."
         ],
-        "footnote": "computed exactly, not estimated"
+        "footnote": "computed exactly, not estimated",
+        "figure": "pairs",
+        "count": 23
       }
     },
     {

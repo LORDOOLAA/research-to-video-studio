@@ -1,0 +1,107 @@
+{
+  "spec_version": 2,
+  "id": "grid-accent",
+  "title": "One cell of 9409 takes the accent",
+  "world": {
+    "width": 2400,
+    "height": 1500
+  },
+  "palette": {
+    "ink": "#1B1B19",
+    "dim": "#D8D2C6",
+    "accent": "#C2452D",
+    "ground": "#F4F1EA"
+  },
+  "grid": {
+    "x": 240,
+    "y": 240,
+    "step": 20
+  },
+  "data": {
+    "rows": 97,
+    "cols": 97,
+    "selection": {
+      "row": 41,
+      "col": 63
+    },
+    "note": "a 97 by 97 table, and one cell chosen by its row and column"
+  },
+  "provenance": {
+    "rows": {
+      "class": "synthetic",
+      "locator": "the table's height in cells"
+    },
+    "cols": {
+      "class": "synthetic",
+      "locator": "the table's width in cells"
+    },
+    "selection": {
+      "class": "synthetic",
+      "locator": "the cell the act is about; in a real act this is the argmax of the data, not a literal"
+    }
+  },
+  "timing": {
+    "lead_s": 0.2,
+    "fps": 30,
+    "dwell_s": {
+      "a12": 0.8
+    }
+  },
+  "ideas": {
+    "a12": "one cell, named by row and column"
+  },
+  "collections": {
+    "cells": {
+      "repeat": {
+        "count": "rows"
+      },
+      "as": "row",
+      "rows": "cols",
+      "as_row": "col"
+    }
+  },
+  "objects": [
+    {
+      "id": "cell_{row}_{col}",
+      "kind": "rect",
+      "in": "cells",
+      "x": "grid.x + col * grid.step",
+      "y": "grid.y + row * grid.step",
+      "w": "grid.step - 2",
+      "h": "grid.step - 2",
+      "fill": "palette.dim",
+      "source": "cell {row},{col}"
+    },
+    {
+      "id": "accent",
+      "kind": "rect",
+      "x": "grid.x + selection['col'] * grid.step",
+      "y": "grid.y + selection['row'] * grid.step",
+      "w": "grid.step - 2",
+      "h": "grid.step - 2",
+      "fill": "palette.accent",
+      "born": "0.4",
+      "source": "the selected cell"
+    },
+    {
+      "id": "label",
+      "kind": "text",
+      "x": 120,
+      "y": 140,
+      "size": 44,
+      "fill": "palette.ink",
+      "space": "screen",
+      "text": "row 41, column 63",
+      "born": "0.6",
+      "source": "label"
+    }
+  ],
+  "camera": [
+    {
+      "t": 0.0,
+      "x": 1200,
+      "y": 780,
+      "zoom": 0.62
+    }
+  ]
+}

@@ -1,0 +1,233 @@
+{
+  "spec_version": 2,
+  "id": "vector-field",
+  "title": "A field of arrows that turns to follow the gradient",
+  "world": {
+    "width": 2400,
+    "height": 1500
+  },
+  "palette": {
+    "ink": "#1B1B19",
+    "dim": "#6B6459",
+    "accent": "#C2452D",
+    "ground": "#F4F1EA"
+  },
+  "data": {
+    "arrows": [
+      {
+        "x": 500,
+        "y": 400,
+        "dx": -82.88,
+        "dy": -49.73
+      },
+      {
+        "x": 500,
+        "y": 620,
+        "dx": -90.26,
+        "dy": -18.05
+      },
+      {
+        "x": 500,
+        "y": 840,
+        "dx": -90.26,
+        "dy": 18.05
+      },
+      {
+        "x": 500,
+        "y": 1060,
+        "dx": -82.88,
+        "dy": 49.73
+      },
+      {
+        "x": 720,
+        "y": 400,
+        "dx": -61.28,
+        "dy": -61.28
+      },
+      {
+        "x": 720,
+        "y": 620,
+        "dx": -75.78,
+        "dy": -25.26
+      },
+      {
+        "x": 720,
+        "y": 840,
+        "dx": -75.78,
+        "dy": 25.26
+      },
+      {
+        "x": 720,
+        "y": 1060,
+        "dx": -61.28,
+        "dy": 61.28
+      },
+      {
+        "x": 940,
+        "y": 400,
+        "dx": -25.26,
+        "dy": -75.78
+      },
+      {
+        "x": 940,
+        "y": 620,
+        "dx": -48.71,
+        "dy": -48.71
+      },
+      {
+        "x": 940,
+        "y": 840,
+        "dx": -48.71,
+        "dy": 48.71
+      },
+      {
+        "x": 940,
+        "y": 1060,
+        "dx": -25.26,
+        "dy": 75.78
+      },
+      {
+        "x": 1160,
+        "y": 400,
+        "dx": 25.26,
+        "dy": -75.78
+      },
+      {
+        "x": 1160,
+        "y": 620,
+        "dx": 48.71,
+        "dy": -48.71
+      },
+      {
+        "x": 1160,
+        "y": 840,
+        "dx": 48.71,
+        "dy": 48.71
+      },
+      {
+        "x": 1160,
+        "y": 1060,
+        "dx": 25.26,
+        "dy": 75.78
+      },
+      {
+        "x": 1380,
+        "y": 400,
+        "dx": 61.28,
+        "dy": -61.28
+      },
+      {
+        "x": 1380,
+        "y": 620,
+        "dx": 75.78,
+        "dy": -25.26
+      },
+      {
+        "x": 1380,
+        "y": 840,
+        "dx": 75.78,
+        "dy": 25.26
+      },
+      {
+        "x": 1380,
+        "y": 1060,
+        "dx": 61.28,
+        "dy": 61.28
+      },
+      {
+        "x": 1600,
+        "y": 400,
+        "dx": 82.88,
+        "dy": -49.73
+      },
+      {
+        "x": 1600,
+        "y": 620,
+        "dx": 90.26,
+        "dy": -18.05
+      },
+      {
+        "x": 1600,
+        "y": 840,
+        "dx": 90.26,
+        "dy": 18.05
+      },
+      {
+        "x": 1600,
+        "y": 1060,
+        "dx": 82.88,
+        "dy": 49.73
+      }
+    ],
+    "note": "24 arrows on a 6x4 lattice; direction and magnitude from a synthetic radial field"
+  },
+  "provenance": {
+    "arrows": {
+      "class": "synthetic",
+      "locator": "radial field around (1050,730), magnitude 60-100 px; computed once and stored, not measured"
+    }
+  },
+  "timing": {
+    "lead_s": 0.4,
+    "fps": 30,
+    "dwell_s": {
+      "b01": 1.2,
+      "b02": 1.0
+    }
+  },
+  "ideas": {
+    "b01": "the field is flat",
+    "b02": "the field turns"
+  },
+  "collections": {
+    "arrows": {
+      "over": "arrows",
+      "as": "i"
+    }
+  },
+  "objects": [
+    {
+      "id": "arrow_{i}",
+      "kind": "line",
+      "in": "arrows",
+      "x1": "arrows[i]['x']",
+      "y1": "arrows[i]['y']",
+      "x2": "arrows[i]['x'] + arrows[i]['dx']",
+      "y2": "arrows[i]['y'] + arrows[i]['dy']",
+      "from_x2": "arrows[i]['x'] + 70",
+      "from_y2": "arrows[i]['y']",
+      "from_at": "cue('b02', 'turn')",
+      "to_at": "cue('b02', 'turn') + 1.6",
+      "stroke": "palette.ink",
+      "width": 5,
+      "opacity": 0.9,
+      "stagger": {
+        "from": "0.2",
+        "to": "0.9",
+        "stagger_by": "self",
+        "ease": "out"
+      },
+      "source": "arrow {i}"
+    }
+  ],
+  "camera": [
+    {
+      "t": 0.0,
+      "x": 1050,
+      "y": 730,
+      "zoom": 0.8
+    },
+    {
+      "t": "cue('b02', 'turn')",
+      "x": 1050,
+      "y": 730,
+      "zoom": 0.8
+    },
+    {
+      "t": "duration",
+      "x": 1050,
+      "y": 730,
+      "zoom": 0.92
+    }
+  ]
+}

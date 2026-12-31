@@ -1,0 +1,21 @@
+{
+  "id": "narration-learning",
+  "voice_instructions": "Quiet, exact, unhurried, as if showing someone a working model on paper. No salesmanship. Land each sentence and let the silence sit.",
+  "scenes": [
+    {
+      "id": "a01",
+      "text": "Every cell here is one setting. Most of them do nothing.",
+      "cues": [{"word": "Most", "object": "frontier", "should": "nothing has moved yet: the plateau is still flat"}]
+    },
+    {
+      "id": "a02",
+      "text": "Then the frontier starts to move.",
+      "cues": [{"word": "move", "object": "frontier", "should": "the edge starts climbing on this word, not before"}]
+    },
+    {
+      "id": "a03",
+      "text": "And the edge you were reading all along was the curve.",
+      "cues": [{"word": "curve", "object": "trace", "should": "the trace thickens and the dots swell on this word"}]
+    }
+  ]
+}

@@ -1,0 +1,923 @@
+"""A scene as a declaration: collections, bindings, derived forms.
+
+The point of this module is arithmetic. Almost all of a hand-written act is
+arithmetic over collections - column heights, cell coordinates, stagger times, which
+cell belongs to which column - and arithmetic typed per scene is arithmetic typed
+wrong. Here it is written once, in the spec, as a name.
+
+Three ideas, and nothing else:
+
+* **A collection** is a list of contexts: ``{"repeat": {"count": 14}, "as": "col"}``
+  or ``{"over": "heights", "as": "col"}``. An object template with ``in: cells`` is
+  expanded once per context.
+* **A binding** is a string expression evaluated in a namespace of numbers, data and
+  other bindings: ``"grid.x + col * (grid.cell + grid.gap)"``. The evaluator accepts
+  arithmetic and a handful of pure functions, and refuses everything else - there are
+  no statements, no control flow and no imports, so a spec cannot carry code.
+* **A derived form** is a named list computed from a collection or the data:
+  ``boundary`` (the top of each column), ``running_total``, ``prefix``. These are the
+  shapes that would otherwise be a loop in a builder.
+
+Timing is not declared. The spec carries the narration artifact and a policy - lead,
+dwell, frames per second, fade - and the clock is derived from the measured read, so
+re-recording the voice re-times the act.
+"""
+from __future__ import annotations
+
+import ast
+import hashlib
+import math
+import operator
+from pathlib import Path
+
+SPEC_VERSION = 2
+
+
+_NUMERIC_FIELDS = {"x", "y", "w", "h", "r", "x1", "y1", "x2", "y2", "size", "rx",
+                   "width", "opacity", "from_at", "to_at", "born", "dies", "from_r",
+                   "to_r", "from_width", "to_width"}
+
+
+class SpecError(RuntimeError):
+    """A spec that cannot be expanded, with the field that is wrong."""
+
+
+_BINOPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
+           ast.Div: operator.truediv, ast.FloorDiv: operator.floordiv,
+           ast.Mod: operator.mod, ast.Pow: operator.pow}
+_CMPOPS = {ast.Lt: operator.lt, ast.LtE: operator.le, ast.Gt: operator.gt,
+           ast.GtE: operator.ge, ast.Eq: operator.eq, ast.NotEq: operator.ne}
+_FUNCS = {"round": round, "min": min, "max": max, "abs": abs, "len": len,
+          "int": int, "float": float, "str": str}
+
+
+def evaluate(expression: str, names: dict):
+    """Evaluate a binding. Arithmetic, comparisons and pure functions only."""
+    try:
+        tree = ast.parse(str(expression), mode="eval")
+    except SyntaxError as error:
+        raise SpecError(f"{expression!r} is not an expression: {error.msg}") from None
+
+    def walk(node):
+        if isinstance(node, ast.Expression):
+            return walk(node.body)
+        if isinstance(node, ast.Constant):
+            return node.value
+        if isinstance(node, ast.Name):
+            if node.id not in names:
+                raise SpecError(f"{expression!r} names {node.id!r}, which is not defined")
+            return names[node.id]
+        if isinstance(node, ast.BinOp) and type(node.op) in _BINOPS:
+            return _BINOPS[type(node.op)](walk(node.left), walk(node.right))
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
+            value = walk(node.operand)
+            return -value if isinstance(node.op, ast.USub) else value
+        if isinstance(node, ast.BoolOp):
+            values = [walk(value) for value in node.values]
+            return all(values) if isinstance(node.op, ast.And) else any(values)
+        if isinstance(node, ast.Compare):
+            left = walk(node.left)
+            for op, comparator in zip(node.ops, node.comparators):
+                right = walk(comparator)
+                if type(op) not in _CMPOPS or not _CMPOPS[type(op)](left, right):
+                    return False
+                left = right
+            return True
+        if isinstance(node, ast.IfExp):
+            return walk(node.body) if walk(node.test) else walk(node.orelse)
+        if isinstance(node, ast.Subscript):
+            return walk(node.value)[walk(node.slice)]
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            name = node.func.id
+            args = [walk(arg) for arg in node.args]
+            if node.keywords:
+                raise SpecError(f"{expression!r} passes keyword arguments, which a spec may not")
+            if name in _FUNCS:
+                return _FUNCS[name](*args)
+            # The builder may supply a few named functions of its own - cue and word -
+            # and they are the only other callables an expression can reach.
+            supplied = names.get(name)
+            if callable(supplied):
+                return supplied(*args)
+            raise SpecError(f"{expression!r} calls {name!r}, which is not allowed")
+        if isinstance(node, ast.Attribute):
+            return walk(node.value)[node.attr] if isinstance(walk(node.value), dict) else getattr(walk(node.value), node.attr)
+        raise SpecError(f"{expression!r} uses {type(node).__name__}, which a spec may not")
+
+    return walk(tree)
+
+
+def is_binding(value: str, names: dict) -> bool:
+    """A string is a binding only if it parses and mentions a name we know.
+
+    Without this, every literal string in a spec - "screen", "600", "cells lit" -
+    would be evaluated as an expression, and a spec would need quoting rules that a
+    non-programmer should never have to learn.
+    """
+    try:
+        tree = ast.parse(str(value), mode="eval")
+    except SyntaxError:
+        return False
+    return any(isinstance(node, ast.Name) and node.id in names for node in ast.walk(tree))
+
+
+def _interpolate(text: str, context: dict) -> str:
+    out = str(text)
+    for key, value in context.items():
+        out = out.replace("{" + key + "}", str(value))
+    return out
+
+
+def _collection(spec: dict, name: str, names: dict) -> list[dict]:
+    entry = spec["collections"][name]
+    if "repeat" in entry:
+        count = int(evaluate(entry["repeat"]["count"], names))
+        items = [{"index": index} for index in range(count)]
+    elif "over" in entry:
+        source = names[entry["over"]]
+        items = [{"index": index, "value": value} for index, value in enumerate(source)]
+    else:
+        raise SpecError(f"collection {name!r} has neither repeat nor over")
+    alias = entry.get("as", "item")
+    contexts = []
+    for item in items:
+        context = {alias: item["index"], alias + "_value": item.get("value"),
+                   alias + "_index": item["index"]}
+        if entry.get("where"):
+            if not evaluate(entry["where"], {**names, **context}):
+                continue
+        # A collection of collections: "one cell per row of each column" is the shape
+        # that otherwise forces a nested loop into a builder.
+        if entry.get("rows"):
+            row_alias = entry.get("as_row", "row")
+            rows = int(evaluate(entry["rows"], {**names, **context}))
+            for row in range(rows):
+                row_context = {**context, row_alias: row}
+                # A row filter is a different question from a column filter: "the row
+                # that comes round and meets itself" is one row of ninety-seven, not one
+                # cell of nine thousand.
+                if entry.get("where_row") and not evaluate(entry["where_row"],
+                                                           {**names, **row_context}):
+                    continue
+                contexts.append(row_context)
+        else:
+            contexts.append(context)
+    return contexts
+
+
+def _derived(spec: dict, names: dict) -> dict:
+    """Named lists: the shapes that would otherwise be a loop in a builder."""
+    out: dict = {}
+    for name, entry in (spec.get("derived") or {}).items():
+        kind = entry.get("kind")
+        alias = entry.get("as", "i")
+        source = entry.get("over")
+        scope = {**names, **out}
+        if source and source in scope and isinstance(scope[source], list):
+            # "over" may name the data itself: a derived form over a column of numbers
+            # is the common case, and it does not need a collection declared for it.
+            alias = entry.get("as", "i")
+            contexts = [{alias: index, alias + "_value": value, alias + "_index": index}
+                        for index, value in enumerate(scope[source])]
+        else:
+            contexts = _collection(spec, source, scope) if source else []
+        if kind == "each":
+            out[name] = [evaluate(entry["value"], {**names, **out, **context}) for context in contexts]
+        elif kind == "running_total":
+            total, values = 0, []
+            for context in contexts:
+                total += int(evaluate(entry["value"], {**names, **out, **context}))
+                values.append(total)
+            out[name] = values
+        elif kind == "plateau":
+            # The index of the last item whose value equals the first: "how long the
+            # flat part lasts" is a shape a builder computes by hand today.
+            values = names[entry["over"]]
+            last = 0
+            for index, value in enumerate(values):
+                if value == values[0]:
+                    last = index
+            out[name] = last
+        elif kind == "count":
+            out[name] = len(contexts)
+        else:
+            raise SpecError(f"derived form {name!r} has unknown kind {kind!r}")
+    return out
+
+
+def check_data_provenance(spec: dict) -> list[str]:
+    """Every number a scene puts on screen must say where it came from.
+
+    A spec is where a value becomes traceable: the declaration names the datum, and the
+    datum names its class and its locator. A number with no provenance is the failure
+    this whole pipeline exists to prevent, so it is refused at expansion rather than
+    discovered in a frame.
+    """
+    problems = []
+    data = spec.get("data") or {}
+    provenance = spec.get("provenance") or {}
+    for key, value in data.items():
+        if key in ("rows", "synthetic", "note"):
+            continue
+        entry = provenance.get(key)
+        if entry is None:
+            problems.append(f"data {key!r} has no provenance entry")
+            continue
+        if entry.get("class") not in ("established", "authors_claim", "reproduced",
+                                      "original_experiment", "interpretation",
+                                      "hypothesis", "synthetic", "derived"):
+            problems.append(f"data {key!r} has provenance class {entry.get('class')!r}")
+        if not entry.get("locator"):
+            problems.append(f"data {key!r} has no locator")
+    return problems
+
+
+def check_narration(spec: dict, narration: dict) -> None:
+    """A cue must resolve against the take it was written for, or refuse.
+
+    A spec that carries dwell times and no narration identity can resolve a cue against
+    a different take silently - the stale-artifact failure the clock exists to refuse,
+    one level up.
+    """
+    declared = spec.get("narration") or {}
+    uses_cues = "cue(" in __import__("json").dumps(spec)
+    if not declared:
+        if uses_cues:
+            raise SpecError("the spec calls cue() but names no narration artifact, so a cue "
+                            "cannot be bound to a take")
+        return
+    import hashlib
+    import json as _json
+
+    digest = hashlib.sha256(_json.dumps(narration, sort_keys=True).encode("utf-8")).hexdigest()
+    if declared.get("sha256") and declared["sha256"] != digest:
+        raise SpecError(
+            f"the narration artifact does not match the spec: spec says {declared['sha256'][:12]}, "
+            f"this file is {digest[:12]}")
+
+
+DESIGN_FIELDS = ("x", "y", "w", "h", "r", "rx", "size", "width", "opacity", "weight",
+                 "stroke-width", "from_at", "to_at", "born", "dies", "zoom", "t",
+                 "from_r", "to_r", "from_width", "to_width", "points")
+
+
+def check_literals(spec: dict) -> list[str]:
+    """A number on screen is either derived from traced data or it names a ledger row.
+
+    The data block is traceable; the literals in a scene were not, so a declaration could
+    assert a figure from memory and nothing refused it until a claims check ran after the
+    render. The line is drawn at the purpose of the number, not its type: a figure about
+    the subject needs a ledger row, and geometry the designer chose - a stroke width, a
+    type size, a camera zoom - does not, because a rule that demands a ledger row for a
+    stroke width is a rule that gets switched off.
+    """
+    problems = []
+    design = set(DESIGN_FIELDS) | set(spec.get("design_fields") or [])
+    claims = spec.get("claims") or {}
+
+    def walk(value, field, where):
+        if isinstance(value, dict) and "keys" in value:
+            # A keyframe's value belongs to the property that holds the track, so the
+            # field name travels down with it: a position is geometry, a figure is not.
+            for point in value["keys"]:
+                if isinstance(point, dict) and "v" in point:
+                    walk(point["v"], field, where)
+            return
+        if isinstance(value, dict):
+            if "value" in value and "claim" in value:
+                if value["claim"] not in claims:
+                    problems.append(f"{where}.{field}: cites claim {value['claim']!r}, which is not declared")
+                return
+            for key, inner in value.items():
+                walk(inner, key, where)
+            return
+        if isinstance(value, list):
+            for inner in value:
+                walk(inner, field, where)
+            return
+        if isinstance(value, (int, float)) and field not in design:
+            problems.append(f"{where}.{field}: the literal {value!r} is not derived from data "
+                            f"and names no ledger row")
+        if isinstance(value, str):
+            try:
+                number = float(value)
+            except ValueError:
+                return
+            if field not in design:
+                problems.append(f"{where}.{field}: the literal {value!r} is not derived from "
+                                f"data and names no ledger row")
+
+    for template in spec.get("objects") or []:
+        where = template.get("id", "?")
+        for field, value in template.items():
+            if field in ("id", "kind", "in", "source", "text", "stagger", "keys"):
+                continue
+            walk(value, field, where)
+    return problems
+
+
+DEFORMATIONS = {
+    # The closed set. A name here is a deformation the renderer implements; a name that
+    # is not here is refused, and so is a parameter the deformation does not take.
+    "wrap": {"axis", "centre", "radius", "span", "amount"},
+}
+
+
+def _track(value, scope) -> list[list[float]]:
+    """A keyframe track as [[time, value], ...], with either side allowed to bind."""
+    points = []
+    for point in value["keys"]:
+        when = point["t"]
+        amount = point["v"]
+        points.append([
+            round(float(evaluate(when, scope)), 3) if isinstance(when, str) and is_binding(when, scope)
+            else round(float(when), 3),
+            round(float(evaluate(amount, scope)), 4) if isinstance(amount, str) and is_binding(amount, scope)
+            else (round(float(amount), 4) if isinstance(amount, str) else amount)])
+    return points
+
+
+def check_wrap_geometry(name: str, resolved: dict, width: float) -> list[str]:
+    """span, radius and the sheet's width have to agree, or the tube is not the tube.
+
+    The two implementations read "radius 1326" differently and neither complained: one
+    took it as the radius of the arc the sheet bends onto, the other as the size of the
+    finished cylinder. Naming all three quantities is only safe if the build checks they
+    are consistent.
+    """
+    span = float(resolved.get("span", 1.0))
+    radius = float(resolved["radius"])
+    circumference = span * 2.0 * 3.141592653589793 * radius
+    if not width:
+        return []
+    if abs(circumference - width) / width > 0.05:
+        return [f"deformation {name!r}: span {span:g} turn(s) at radius {radius:g} covers "
+                f"{circumference:.1f} of sheet, but the collection is {width:.1f} wide - "
+                f"for a closed tube at this width the radius is {width / (2 * 3.141592653589793):.1f}"]
+    return []
+
+
+def resolve_deformations(spec: dict, names: dict) -> dict:
+    """Turn the declared deformations into what the renderer applies, or refuse."""
+    out = {}
+    for name, entry in (spec.get("deformations") or {}).items():
+        kind = entry.get("kind")
+        if kind not in DEFORMATIONS:
+            raise SpecError(f"deformation {name!r} has kind {kind!r}; the deformations are: "
+                            f"{', '.join(sorted(DEFORMATIONS))}")
+        unknown = sorted(set(entry) - DEFORMATIONS[kind] - {"kind", "over"})
+        if unknown:
+            raise SpecError(f"deformation {name!r}: a {kind} does not take "
+                            f"{', '.join(unknown)}. It takes: "
+                            f"{', '.join(sorted(DEFORMATIONS[kind]))}")
+        resolved = {"kind": kind}
+        for parameter in DEFORMATIONS[kind]:
+            if parameter not in entry:
+                raise SpecError(f"deformation {name!r}: a {kind} needs {parameter!r}")
+            value = entry[parameter]
+            if isinstance(value, dict) and "keys" in value:
+                resolved[parameter] = _track(value, names)
+            elif isinstance(value, str) and is_binding(value, names):
+                resolved[parameter] = evaluate(value, names)
+            else:
+                resolved[parameter] = value
+        out[name] = resolved
+    return out
+
+
+def check_followers(objects: list[dict]) -> list[str]:
+    """A thing that follows another must have one keyframe per thing to follow.
+
+    The descent declared fourteen word-keyed positions for a curve of twelve points, so
+    the weight walked past the end of its own path and nothing noticed: a follower with
+    more keyframes than there are things to follow is not obviously wrong to read.
+    """
+    by_id = {obj["id"]: obj for obj in objects}
+    problems = []
+    for obj in objects:
+        target_id = obj.get("_follows")
+        if not target_id:
+            continue
+        target = by_id.get(target_id)
+        if target is None:
+            problems.append(f"{obj['id']}: follows {target_id!r}, which is not an object in this act")
+            continue
+        points = len(target.get("points") or [])
+        if not points:
+            problems.append(f"{obj['id']}: follows {target_id!r}, which has no points to follow")
+            continue
+        keys = obj.get("keys") or {}
+        for prop in ("x", "y"):
+            track = keys.get(prop)
+            if not track:
+                continue
+            if len(track) != points:
+                problems.append(
+                    f"{obj['id']}: {len(track)} keyframes on {prop} following {target_id!r}, "
+                    f"which has {points} points - a follower has one keyframe per point and no more")
+    return problems
+
+
+def check_data_is_used(spec: dict) -> list[str]:
+    """Data that a scene declares and never reads is data the scene has drifted from."""
+    import json as _json
+
+    problems = []
+    # A datum read by a collection definition is read: "rows": "cols" is a use.
+    text = (_json.dumps(spec.get("objects") or []) + _json.dumps(spec.get("camera") or [])
+            + _json.dumps(spec.get("collections") or {}) + _json.dumps(spec.get("derived") or {})
+            + _json.dumps(spec.get("deformations") or {}))
+    for key in (spec.get("data") or {}):
+        if key in ("synthetic", "note", "rows"):
+            continue
+        if key not in text:
+            problems.append(f"data {key!r} is declared and never read by the scene")
+    return problems
+
+
+def check_claims(spec: dict) -> list[str]:
+    """A number on screen needs a ledger row, synthetic or not."""
+    problems = []
+    claims = spec.get("claims") or {}
+    for name, rule in (spec.get("behaviours") or {}).items():
+        if rule.get("kind") not in ("live_count", "value_of"):
+            continue
+        claim = rule.get("claim")
+        if not claim:
+            problems.append(f"behaviour {name!r} puts a number on screen with no claim")
+        elif claim not in claims:
+            problems.append(f"behaviour {name!r} cites claim {claim!r}, which is not declared")
+        elif not claims[claim].get("locator"):
+            problems.append(f"claim {claim!r} has no locator")
+    return problems
+
+
+def check_plateau(spec: dict, heights: list, plateau: int) -> list[str]:
+    """The plateau is a claim about the data: every column in it is the same height."""
+    first = heights[0]
+    wrong = [index for index in range(min(plateau + 1, len(heights))) if heights[index] != first]
+    if wrong:
+        return [f"the plateau runs to column {plateau} but column(s) {wrong} are not {first} high"]
+    return []
+
+
+def _timing(spec: dict, narration: dict) -> dict:
+    """Scene windows from the measured read, quantised to frames."""
+    from ..adapters.clock import build_clock
+
+    policy = spec.get("timing") or {}
+    lead = float(policy.get("lead_s", 0.4))
+    fps = float(policy.get("fps", 30))
+    scenes, at = [], 0.0
+    for segment in narration.get("scenes") or []:
+        dwell = float((policy.get("dwell_s") or {}).get(segment["id"], 1.0))
+        speech = float(segment.get("speech_s") or 0.0)
+        frames = int(round((lead + speech + dwell) * fps))
+        scenes.append({"id": segment["id"], "start_s": round(at, 4),
+                       "end_s": round(at + frames / fps, 4), "frames": frames,
+                       "lead_s": lead, "speech_s": speech, "text": segment.get("text", ""),
+                       "words": segment.get("words") or []})
+        at += frames / fps
+    plan = {"scenes": scenes, "duration_s": round(at, 4), "fps": fps}
+    act = {"duration_s": plan["duration_s"],
+           "scenes": [{"id": s["id"], "start_s": s["start_s"], "end_s": s["end_s"]} for s in scenes]}
+    plan["clock"] = build_clock({"scenes": [{"id": s["id"], "text": s["text"], "words": s["words"]}
+                                            for s in scenes]}, act)
+    return plan
+
+
+def word_time(plan: dict, scene_id: str, word: str, occurrence: int = 1) -> float:
+    """The n-th time a word is spoken, because a repeated word is two moments.
+
+    "the" appears twice in the descent's narration and the two are different instants; a
+    cue with no occurrence would silently land on the first, which is the stale-artifact
+    failure in miniature.
+    """
+    for scene in plan["scenes"]:
+        if scene["id"] != scene_id:
+            continue
+        matches = [entry for entry in scene["words"] if entry["word"] == word]
+        if not matches:
+            raise SpecError(f"{word!r} is not spoken in {scene_id}")
+        if occurrence < 1 or occurrence > len(matches):
+            raise SpecError(f"{word!r} is spoken {len(matches)} time(s) in {scene_id}, not {occurrence}")
+        return round(scene["start_s"] + scene["lead_s"] + float(matches[occurrence - 1]["start_s"]), 3)
+    raise SpecError(f"no scene {scene_id!r}")
+
+
+def expand(spec: dict, narration: dict) -> dict:
+    """Turn a declaration into an act, with every number resolved."""
+    from ..adapters.act import FADE_S, cue_onset, source_hash
+
+    if int(spec.get("spec_version", 0)) != SPEC_VERSION:
+        raise SpecError(f"spec_version {spec.get('spec_version')!r} is not {SPEC_VERSION}")
+    problems = check_data_provenance(spec)
+    if problems:
+        raise SpecError("the spec's data is not traceable:\n  " + "\n  ".join(problems))
+    problems = check_claims(spec)
+    if problems:
+        raise SpecError("the spec shows numbers that are not in the ledger:\n  " + "\n  ".join(problems))
+    problems = check_literals(spec)
+    if problems:
+        raise SpecError("the spec asserts numbers it cannot trace:\n  " + "\n  ".join(problems))
+    problems = check_data_is_used(spec)
+    if problems:
+        raise SpecError("the spec does not use its own data:\n  " + "\n  ".join(problems))
+    check_narration(spec, narration)
+    plan = _timing(spec, narration)
+    duration = plan["duration_s"]
+    fps = plan["fps"]
+
+    names: dict = {"data": spec.get("data") or {}, "grid": spec.get("grid") or {},
+                   "palette": spec.get("palette") or {}, "duration": duration, "fps": fps,
+                   "fade": FADE_S, "cue": lambda scene, word: cue_onset(word_time(plan, scene, word)),
+                   "word": lambda scene, word: word_time(plan, scene, word),
+                   "scenes": {scene["id"]: scene for scene in plan["scenes"]}}
+    # Data is flattened into the namespace, so a binding says "heights[col]" rather
+    # than "data.heights[col]": the shortest readable form wins.
+    names.update(spec.get("data") or {})
+    names.update(_derived(spec, names))
+    if "plateau" in names and isinstance(spec.get("data", {}).get("heights"), list):
+        wrong = check_plateau(spec, spec["data"]["heights"], int(names["plateau"]))
+        if wrong:
+            raise SpecError("the spec's plateau does not match its data:\n  " + "\n  ".join(wrong))
+
+    objects: list[dict] = []
+    for name in (spec.get("collections") or {}):
+        names[name] = None  # declared, expanded on demand below
+    for template in spec.get("objects") or []:
+        contexts = _collection(spec, template["in"], {**names}) if template.get("in") else [{}]
+        if template.get("kind") == "polyline":
+            # One object, many points: the curve is a thing, not eleven things. Its
+            # points come from a collection so the declaration never carries a literal
+            # coordinate list.
+            points = []
+            for position, context in enumerate(contexts):
+                scope = {**names, **context, "position": position, "count": len(contexts)}
+                points.append([evaluate(template["x"], scope), evaluate(template["y"], scope)])
+            plain = {k: v for k, v in template.items() if k not in ("x", "y")}
+            produced = _object({**plain, "points": points}, {**names}, plan, duration)
+            produced["_collection"] = template.get("in")
+            objects.append(produced)
+            continue
+        total = len(contexts)
+        # A stagger can follow the collection or a group inside it: a column of cells
+        # arrives together, so the stagger is over columns, not over cells.
+        stagger = template.get("stagger") or {}
+        # A stagger must say what it staggers over. The absent case used to mean "over
+        # the whole collection", which is the same thing as giving every member its own
+        # time by accident - a default that does the wrong thing quietly.
+        if stagger and "stagger_by" not in stagger:
+            raise SpecError(
+                f"{template.get('id', '?')}: a stagger must say stagger_by - name a key "
+                f"(\"col\") or say \"self\" for one step per member")
+        by = stagger.get("stagger_by")
+        if by == "self":
+            by = None
+        if by:
+            order: list = []
+            for context in contexts:
+                value = context.get(by)
+                if value not in order:
+                    order.append(value)
+            rank = {value: index for index, value in enumerate(order)}
+            for context in contexts:
+                index = rank[context[by]]
+                scope = {**names, **context, "position": index, "count": len(order),
+                         "fraction": (index / (len(order) - 1)) if len(order) > 1 else 0.0}
+                produced = _object(template, scope, plan, duration)
+                produced["_collection"] = template.get("in")
+                objects.append(produced)
+            continue
+        for position, context in enumerate(contexts):
+            scope = {**names, **context, "position": position, "count": total,
+                     "fraction": (position / (total - 1)) if total > 1 else 0.0}
+            try:
+                obj = _object(template, scope, plan, duration)
+            except SpecError as error:
+                raise SpecError(f"{template.get('id', '?')}: {error}") from None
+            obj["_collection"] = template.get("in")
+            objects.append(obj)
+
+    # Behaviours are resolved once the whole act exists, because a live count is a
+    # fact about other objects: "cells lit" is the number of cells that exist now.
+    behaviours = (spec.get("behaviours") or {})
+    for position, obj in enumerate(objects):
+        if obj.pop("_dies_next", None):
+            following = [other for other in objects[position + 1:]
+                         if other.get("_run") == obj.get("_run")]
+            obj["dies"] = round(following[0]["born"], 3) if following else round(duration, 3)
+    for obj in objects:
+        # Spec-only keys do not belong in an act: the renderer refuses names it does not
+        # understand, and these are the expander's own bookkeeping.
+        name = obj.pop("_live_of", None)
+        if not name:
+            continue
+        rule = behaviours.get(name)
+        if rule is None:
+            raise SpecError(f"{obj['id']}: {name!r} is not a declared behaviour")
+        if rule.get("kind") == "live_count":
+            # "Lit" is a fact about time, not about an id: the count is the objects of
+            # that collection that exist at this moment, which is what is on screen.
+            collection = rule.get("collection")
+            if not collection:
+                raise SpecError(f"{obj['id']}: live_count {name!r} names no collection to count")
+            wanted = [collection] if isinstance(collection, str) else list(collection)
+            count = 0
+            for other in objects:
+                if other.get("_collection") not in wanted:
+                    continue
+                if other.get("born", 0.0) > obj["born"] + 1e-6:
+                    continue
+                if other.get("dies") is not None and other["dies"] <= obj["born"] + 1e-6:
+                    continue
+                count += 1
+            obj["text"] = rule.get("format", "{value}").format(value=count)
+        elif rule.get("kind") == "value_of":
+            # The counter shows the datum itself, through the same format, so a reader
+            # can check the number on screen against the data in the spec.
+            value = names.get(rule["name"])
+            if value is None:
+                raise SpecError(f"{obj['id']}: behaviour {name!r} names {rule['name']!r}, "
+                                f"which is not in the data")
+            obj["text"] = rule.get("format", "{value}").format(value=value)
+        else:
+            raise SpecError(f"{obj['id']}: behaviour {name!r} has unknown kind {rule.get('kind')!r}")
+    deformations = resolve_deformations(spec, {**names, **spec.get("data", {})})
+    for name, resolved in deformations.items():
+        if resolved.get("kind") != "wrap":
+            continue
+        members = [obj for obj in objects if obj.get("_deform") == name]
+        if not members:
+            continue
+        xs = [float(obj.get("x", 0)) for obj in members if isinstance(obj.get("x"), (int, float))]
+        if not xs:
+            continue
+        widths = max(xs) - min(xs)
+        steps = sorted({round(b - a, 4) for a, b in zip(sorted(set(xs)), sorted(set(xs))[1:])})
+        pitch = steps[0] if steps else 0.0
+        problems = check_wrap_geometry(name, resolved, widths + pitch)
+        if problems:
+            raise SpecError("\n  ".join(problems))
+        resolved["width"] = round(widths + pitch, 3)
+    for obj in objects:
+        name = obj.pop("_deform", None)
+        if not name:
+            continue
+        if name not in deformations:
+            raise SpecError(f"{obj['id']}: deform {name!r} is not declared. Declared: "
+                            f"{', '.join(sorted(deformations)) or 'none'}")
+        obj["deform"] = deformations[name]
+    camera = _camera(spec, names, plan, duration)
+    depth_centre = _depth_centre(objects)
+    for key in camera:
+        key["aim_z"] = depth_centre
+    problems = check_camera(camera, objects)
+    if problems:
+        raise SpecError("the camera cannot be where it says it is:\n  " + "\n  ".join(problems))
+    problems = check_followers(objects)
+    if problems:
+        raise SpecError("the spec's followers do not match what they follow:\n  "
+                        + "\n  ".join(problems))
+    # Spec-only bookkeeping leaves once the behaviours have read it.
+    for obj in objects:
+        for key in ("_run", "_collection", "_follows", "in", "stagger", "run", "dies_next",
+                    "live_count_of", "follows"):
+            obj.pop(key, None)
+    act = {
+        "id": spec["id"], "duration_s": duration,
+        "world": spec.get("world") or {"width": 2400, "height": 1500},
+        "synthetic_data": bool((spec.get("data") or {}).get("synthetic", False)),
+        "palette": spec.get("palette") or {},
+        "scenes": [{"id": scene["id"], "start_s": scene["start_s"], "end_s": scene["end_s"],
+                    "idea": (spec.get("ideas") or {}).get(scene["id"], ""), "frames": scene["frames"]}
+                   for scene in plan["scenes"]],
+        "camera": camera,
+        "narration": {"scenes": [{"id": s["id"], "text": s["text"], "words": s["words"]}
+                                 for s in plan["scenes"]]},
+        "objects": objects,
+    }
+    return act
+
+
+def _object(template: dict, scope: dict, plan: dict, duration: float) -> dict:
+    from ..adapters.act import source_hash
+
+    obj: dict = {"id": _interpolate(template["id"], scope), "type": template["kind"]}
+    for key, value in template.items():
+        if key in ("id", "kind", "in", "born", "dies", "source", "live_count_of"):
+            continue
+        if isinstance(value, dict) and "keys" in value:
+            # The shape the other implementation wrote: a property is an object holding a
+            # keyframe list, and a keyframe is a named time and a named value. Accepting
+            # both spellings costs nothing and keeps one mechanism in the act.
+            track = []
+            for point in value["keys"]:
+                when = point["t"]
+                if isinstance(when, str):
+                    when = evaluate(when, scope) if is_binding(when, scope) else float(when)
+                amount = point["v"]
+                if isinstance(amount, str) and is_binding(amount, scope):
+                    amount = evaluate(amount, scope)
+                elif isinstance(amount, str):
+                    # A keyframe holds a number or a word. A colour or a label is a
+                    # discrete swap: the renderer steps a non-numeric track at the
+                    # midpoint, which is what "one cell accented on a hard cut" is -
+                    # two keyframes at the same time, no fade between them.
+                    try:
+                        amount = float(amount)
+                    except ValueError:
+                        pass
+                track.append([round(float(when), 3), amount])
+            obj.setdefault("keys", {})[key] = track
+            continue
+        if key == "keys":
+            # A property as a list of keyframes: [[time, value], ...], where either side
+            # may be a binding. A from/to pair is the two-keyframe case, so a spec may
+            # write either and the act carries one mechanism.
+            tracks = {}
+            for field, track in (value or {}).items():
+                points = []
+                for point in track:
+                    when = point[0]
+                    amount = point[1]
+                    points.append([round(float(evaluate(when, scope)), 3) if isinstance(when, str)
+                                   and is_binding(when, scope) else round(float(when), 3),
+                                   evaluate(amount, scope) if isinstance(amount, str)
+                                   and is_binding(amount, scope) else amount])
+                tracks[field] = points
+            obj["keys"] = tracks
+            continue
+        if isinstance(value, str) and is_binding(value, scope):
+            obj[key] = evaluate(value, scope)
+        elif isinstance(value, str) and key in _NUMERIC_FIELDS:
+            # A field's type decides: a numeric field takes a number or an expression,
+            # a text field is a literal unless it names a binding.
+            try:
+                obj[key] = float(value)
+            except ValueError:
+                obj[key] = value
+        else:
+            obj[key] = value
+    if template.get("stagger"):
+        # "born between this moment and that moment" is how a group arrives; the
+        # windows are usually words, so a re-recorded read moves the whole group.
+        start = evaluate(template["stagger"]["from"], scope)
+        end = evaluate(template["stagger"]["to"], scope)
+        share = scope["position"] / (scope["count"] - 1) if scope["count"] > 1 else 0.0
+        ease = template["stagger"].get("ease", "linear")
+        if ease == "in":
+            share = share * share
+        elif ease == "out":
+            share = 1 - (1 - share) ** 2
+        elif ease == "inout":
+            share = share * share * (3 - 2 * share)
+        elif ease != "linear":
+            raise SpecError(f"stagger ease {ease!r} is not linear, in, out or inout")
+        obj["born"] = round(start + share * (end - start), 3)
+    else:
+        born = template.get("born", 0.0)
+        obj["born"] = round(evaluate(born, scope), 3) if isinstance(born, str) else round(float(born), 3)
+    if template.get("dies") is not None:
+        dies = template["dies"]
+        obj["dies"] = round(evaluate(dies, scope), 3) if isinstance(dies, str) else round(float(dies), 3)
+    # A behaviour is named after the rule it enforces, so a reader of the spec learns
+    # the rule by reading the scene: this counter shows the number of cells that exist
+    # at this moment, which is what is on screen, rather than a number computed ahead.
+    if template.get("live_count_of"):
+        obj["_live_of"] = template["live_count_of"]
+    if template.get("deform"):
+        obj["_deform"] = template["deform"]
+    if template.get("follows"):
+        obj["_follows"] = template["follows"]
+    if template.get("dies_next"):
+        # A run of labels that replaces itself: each one dies when the next in the same
+        # run arrives, so one is alive at a time - even when the run is built from two
+        # collections, which is how a counter follows a schedule split by a cue.
+        obj["_dies_next"] = template["dies_next"]
+        obj["_run"] = template.get("run") or template.get("in")
+    source = template.get("source") or obj["id"]
+    obj["source"] = _interpolate(source, scope)
+    obj["source_sha256"] = source_hash(obj["source"])
+    return obj
+
+
+# What a camera key can say. The page reads these and nothing else, so a field
+# outside this list is a bookkeeping word that would reach the act and be ignored
+# there - the same defect the object property map exists to stop.
+CAMERA_FIELDS = ("t", "x", "y", "zoom", "azimuth", "elevation", "perspective",
+                 "distance")
+CAMERA_WORDS = ("t_word", "occurrence", "scene")
+
+
+def _depth_centre(objects: list[dict]) -> float:
+    """The middle of the scene's depth, which is what a camera's distance is measured from."""
+    deepest = 0.0
+    for obj in objects:
+        deform = obj.get("deform") or {}
+        if deform.get("kind") != "wrap":
+            continue
+        amounts = [float(value) for _, value in (deform.get("amount") or [])]
+        deepest = max(deepest, 2.0 * float(deform["radius"]) * max(amounts or [0.0]))
+    return round(deepest / 2.0, 3)
+
+
+def check_camera(keys: list[dict], objects: list[dict]) -> list[str]:
+    """distance, perspective and zoom are three ways of saying how big things appear.
+
+    They are not independent. The scale at the aim point is the focal length over the
+    distance, so a key that declares all three without that relation is a camera that
+    cannot exist - the same class of defect as a radius and a span that do not close.
+    The check names the value that would work.
+
+    The other impossibility is geometric: a point at or behind the camera plane has no
+    image. The camera may be inside the object, so there is no floor on the distance
+    other than this one, and when a key breaks it the build names the distance that
+    would keep every point in front of the lens.
+    """
+    problems: list[str] = []
+    if not keys:
+        return problems
+    ys = [float(o.get("y", 0)) for o in objects if isinstance(o.get("y"), (int, float))]
+    y_lo, y_hi = (min(ys), max(ys)) if ys else (0.0, 0.0)
+    z_hi = 0.0
+    for obj in objects:
+        deform = obj.get("deform") or {}
+        if deform.get("kind") != "wrap":
+            continue
+        amounts = [float(value) for _, value in (deform.get("amount") or [])]
+        z_hi = max(z_hi, 2.0 * float(deform["radius"]) * max(amounts or [0.0]))
+    for key in keys:
+        where = f"camera key at t={key.get('t')}"
+        sees_depth = bool(key.get("azimuth")) or bool(key.get("elevation")) or z_hi > 0
+        distance = key.get("distance")
+        if distance is None:
+            if sees_depth:
+                problems.append(f"{where}: this camera sees depth, so it has to say how far "
+                                f"away it is. Declare 'distance' in world units; zoom then "
+                                f"means the scale at the aim point.")
+            continue
+        distance = float(distance)
+        zoom = float(key.get("zoom", 1.0))
+        perspective = float(key.get("perspective", 9000))
+        wanted = zoom * distance
+        if wanted and abs(perspective - wanted) > 0.02 * abs(wanted):
+            problems.append(f"{where}: zoom {zoom:g} at distance {distance:g} puts the aim "
+                            f"point at {wanted:.0f} on screen, but perspective is "
+                            f"{perspective:g}. The focal length that agrees is "
+                            f"{wanted:.0f}.")
+        elevation = float(key.get("elevation") or 0.0)
+        sin, cos = math.sin(elevation), math.cos(elevation)
+        centre = float(key.get("aim_z") or 0.0)
+        corners = [y * sin + (z - centre) * cos
+                   for y in (y_lo, y_hi) for z in (0.0, z_hi)]
+        deepest = min(corners)
+        if distance <= 0:
+            problems.append(f"{where}: distance {distance:g} is not a distance. It is measured "
+                            f"from the object's centre on the view axis, so the smallest value "
+                            f"that means anything is greater than zero.")
+            continue
+        # A camera inside the object legitimately has part of it behind the lens - that is
+        # what an inside shot is. A camera outside the object that still cuts it is a
+        # declaration that cannot be true.
+        inside = distance < -deepest
+        if distance + deepest < 1.0 and not inside:
+            problems.append(f"{where}: at distance {distance:g} and elevation {elevation:g}, "
+                            f"{abs(distance + deepest):.0f} of the scene falls at or behind "
+                            f"the camera plane. The nearest distance that keeps every point "
+                            f"in front is {1.0 - deepest:.0f}.")
+    return problems
+
+
+def _camera(spec: dict, names: dict, plan: dict, duration: float) -> list[dict]:
+    from ..adapters.act import cue_onset
+
+    keys = []
+    for key in spec.get("camera") or []:
+        unknown = sorted(set(key) - set(CAMERA_FIELDS) - set(CAMERA_WORDS))
+        if unknown:
+            raise SpecError(f"camera key at t={key.get('t')}: the camera does not take "
+                            f"{', '.join(unknown)}. It takes: "
+                            f"{', '.join(CAMERA_FIELDS)}")
+        key_scene = key.get("scene") or (plan["scenes"][0]["id"] if plan["scenes"] else "")
+        entry = {}
+        word = key.get("t_word")
+        if word:
+            # One mechanism in the act: t_word is rewritten into a cue rather than kept
+            # as a second way for the page to place a camera key.
+            key = {k: v for k, v in key.items() if k not in ("t_word", "scene")}
+            entry["t"] = round(cue_onset(word_time(plan, key_scene, word,
+                                                   int(key.get("occurrence", 1)))), 3)
+        key_scene = key.get("scene")
+        for field, value in key.items():
+            if field == "scene":
+                continue
+            entry[field] = evaluate(value, names) if isinstance(value, str) and is_binding(value, names) else value
+        keys.append(entry)
+    return keys
+
+
+def load(path: str | Path) -> dict:
+    import json
+
+    return json.loads(Path(path).read_text())

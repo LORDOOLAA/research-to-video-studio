@@ -209,14 +209,15 @@ class _Canvas:
         self.elements: list[dict] = []
 
     def add(self, markup: str, label: str = "", start: float = 0.0,
-            grow: bool = False, origin: str | None = None) -> None:
+            grow: bool = False, origin: str | None = None,
+            at: float | None = None, until: float | None = None) -> None:
         element_id = f"e{len(self.elements)}"
         style = f'opacity="0"'
         if grow and origin:
             style += f' style="transform-box:fill-box;transform-origin:{origin}"'
         self.parts.append(markup.replace("__ID__", f'id="{element_id}"').replace("__STYLE__", style))
         self.elements.append({"id": element_id, "label": label, "in": round(start, 3),
-                              "grow": grow})
+                              "grow": grow, "at": at, "until": until})
 
 
 def _text(x: float, y: float, body: str, size: int, fill: str, font: str,
@@ -263,8 +264,11 @@ def build_page(scene: dict, identity: dict, width: int, height: int,
     canvas = _Canvas(width, height)
     margin = int(width * 0.07)
 
-    eyebrow = content.get("eyebrow")
-    title = content.get("title")
+    # A composed card draws its own eyebrow and title inside its layout; the
+    # frame-level pair here is for the kinds that stack from the top margin.
+    stacked = not (kind == "text_card" and content.get("figure") == "pairs")
+    eyebrow = content.get("eyebrow") if stacked else None
+    title = content.get("title") if stacked else None
     # Reveal times are assigned after the scene is built, because the number of
     # elements is only known then: a chart emits a hundred, a card six. Elements
     # are placed in document order across the first 78% of the scene, so a scene
@@ -292,7 +296,10 @@ def build_page(scene: dict, identity: dict, width: int, height: int,
     top = title_baseline + 90
     facts: dict = {"kind": kind, "elements": [], "width": width, "height": height}
 
-    if kind == "text_card":
+    if kind == "text_card" and content.get("figure") == "pairs":
+        _pairs_card(canvas, content, identity, width, height, body_font, ink, dim, accent,
+                    next_time)
+    elif kind == "text_card":
         _text_card(canvas, content, identity, margin, top, width, height, body_font, ink, dim, accent, next_time)
     elif kind == "statistical_chart":
         _chart(canvas, content, identity, margin, top, width, height, body_font, mono_font,
@@ -305,21 +312,127 @@ def build_page(scene: dict, identity: dict, width: int, height: int,
     elif kind == "math_derivation":
         _derivation(canvas, content, identity, margin, top, width, height, mono_font, ink, dim, accent, next_time)
 
-    footnote = content.get("footnote")
+    footnote = content.get("footnote") if stacked else None
     if footnote:
         canvas.add(_text(margin, height - margin * 0.6, str(footnote), _size(identity, 0), dim,
                          body_font), label=str(footnote), start=next_time())
 
     total = len(canvas.elements)
     if total:
-        span = max(0.6, duration * 0.78)
+        # Derived from the duration this clip is rendered for, every time the page
+        # is built, so a scene that changes length cannot keep a schedule computed
+        # for its old one. The last element lands at 0.9 of the scene and has its
+        # full fade-in time before the end, which is what the dim formula at t=78
+        # of a 90 s scene was: a schedule from a shorter cut.
+        span = max(0.6, duration * 0.90 - 0.9)
         step = span / max(1, total - 1)
         for index, element in enumerate(canvas.elements):
-            element["in"] = round(0.12 + index * step, 3)
+            # An element may pin itself to a fraction of the scene - the numeral
+            # swap has to happen at the end, not wherever the count lands.
+            if element.get("at") is not None:
+                element["in"] = round(duration * float(element["at"]), 3)
+            else:
+                element["in"] = round(0.12 + index * step, 3)
     facts["elements"] = canvas.elements
     page = _page_shell("".join(canvas.parts), canvas.elements, width, height, duration,
                        progress_fill=accent)
     return page, facts
+
+
+def _pairs_card(canvas, content, identity, width, height, font, ink, dim, accent, next_time):
+    """Dots arrive one at a time; each new dot draws its line to every dot already here.
+
+    The scene is about the pairs, not the people: twenty three is unremarkable, two
+    hundred and fifty three is the argument. So the mesh is the object, the count of
+    people climbs linearly while the connections climb quadratically, and the anchor
+    numeral changes what it is counting when the last dot lands.
+    """
+    import math
+
+    count = max(2, int(content.get("count") or 23))
+    pairs = count * (count - 1) // 2
+    left, right = width * 0.06, width * 0.38
+    top, bottom = height * 0.18, height * 0.88
+    # The mesh bleeds to the right and bottom edges rather than sitting in its own
+    # margin: the ground is the frame, not a page with a diagram on it.
+    grid_left, grid_right = width * 0.40, width * 1.02
+    grid_top, grid_bottom = height * 0.06, height * 1.02
+    headline = max(24, round(height * 0.058))
+    body = max(20, round(height * 0.032))
+    small = max(20, round(height * 0.022))
+
+    # The type annotates the object: it sits in the left 40%, not above it. Each
+    # baseline is derived from the size of the line above it, so a longer eyebrow
+    # or a two-line headline cannot land on top of the next element.
+    y = top + round(height * 0.05)
+    eyebrow = content.get("eyebrow")
+    if eyebrow:
+        canvas.add(_text(left, y, str(eyebrow).upper(), small, dim, font),
+                   label=str(eyebrow), start=next_time())
+        # Clear the headline's ascent, not just the eyebrow's size: at 1.9x the
+        # eyebrow the two baselines were close enough for the caps to touch.
+        y += round(small * 1.4 + headline * 0.95)
+    title = content.get("title")
+    if title:
+        # Break at the sentence. A two-word phrase split after its first word is the
+        # one typographic error a viewer reads as carelessness, so the lines are the
+        # sentences first and are only wrapped if a sentence cannot fit.
+        sentences = [part.strip() for part in str(title).split(". ") if part.strip()]
+        if len(sentences) > 1:
+            sentences = [part if part.endswith(".") else part + "." for part in sentences[:-1]] \
+                + [sentences[-1]]
+        for sentence in sentences:
+            for part in _wrap(sentence, max(16, int((right - left) / (headline * 0.50)))):
+                canvas.add(_text(left, y, part, headline, ink, font, weight="600"),
+                           label=str(part), start=next_time())
+                y += round(headline * 1.18)
+        y += round(height * 0.015)
+    for index, line in enumerate((content.get("lines") or [])[:3]):
+        for part in _wrap(line, max(20, int((right - left) / (body * 0.50)))):
+            canvas.add(_text(left, y, part, body, ink if index == 0 else dim, font),
+                       label=str(part), start=next_time())
+            y += round(body * 1.45)
+        y += round(body * 0.35)
+
+    # The anchor numeral: its own block at the bottom left, clear of the type.
+    numeral = max(40, round(height * 0.20))
+    digits = len(str(pairs))
+    anchor_x = left
+    anchor_y = bottom - round(height * 0.015)
+    label_size = max(20, round(height * 0.026))
+    canvas.add(_text(anchor_x, anchor_y, str(count), numeral, accent, font, weight="700"),
+               label=f"{count} people", at=0.10, until=0.90)
+    canvas.add(_text(anchor_x + numeral * 0.66 * len(str(count)) + numeral * 0.18,
+                     anchor_y - numeral * 0.05, "people", label_size, dim, font),
+               label="people label", at=0.10, until=0.90)
+
+    # The dots, in arrival order, each followed by its lines to the dots already
+    # here: the mesh thickens quadratically while the people climb linearly.
+    points = []
+    for index in range(count):
+        angle = index * 2.399963  # golden angle: even spread, no clumps, deterministic
+        radius = 0.5 * math.sqrt((index + 0.5) / count)
+        x = grid_left + (grid_right - grid_left) * (0.5 + radius * math.cos(angle) * 0.92)
+        y = grid_top + (grid_bottom - grid_top) * (0.5 + radius * math.sin(angle) * 0.92)
+        # The hull may run past the edge; a dot may not. The dots are the count, and
+        # a person cannot be half off a frame whose argument is how many there are.
+        inset = max(10.0, height * 0.02)
+        x = min(width - inset, max(inset, x))
+        y = min(height - inset, max(inset, y))
+        points.append((x, y))
+        for other in range(index):
+            canvas.add(f'<line __ID__ __STYLE__ x1="{points[other][0]:.1f}" '
+                       f'y1="{points[other][1]:.1f}" x2="{x:.1f}" y2="{y:.1f}" '
+                       f'stroke="{accent}" stroke-width="2" stroke-opacity="0.35"/>',
+                       label="")
+        canvas.add(f'<circle __ID__ __STYLE__ cx="{x:.1f}" cy="{y:.1f}" r="{max(6, round(height * 0.008))}" fill="{ink}"/>',
+                   label=f"person {index + 1}")
+
+    canvas.add(_text(anchor_x, anchor_y, str(pairs), numeral, accent, font, weight="700"),
+               label=f"{pairs} pairs", at=0.90)
+    canvas.add(_text(anchor_x + numeral * 0.66 * digits + numeral * 0.18,
+                     anchor_y - numeral * 0.05, "pairs", label_size, dim, font),
+               label="pairs label", at=0.90)
 
 
 def _text_card(canvas, content, identity, margin, top, width, height, font, ink, dim, accent, next_time):
@@ -518,6 +631,7 @@ def _page_shell(svg_body: str, elements: list[dict], width: int, height: int, du
       const el = document.getElementById(item.id);
       if (!el) continue;
       const age = t - item.in;
+      if (item.until != null && t >= item.until) {{ el.style.opacity = 0; continue; }}
       let p = Math.min(1, Math.max(0, age / FADE));
       p = p * p * (3 - 2 * p);
       const q = Math.min(1, Math.max(0, age / RISE));

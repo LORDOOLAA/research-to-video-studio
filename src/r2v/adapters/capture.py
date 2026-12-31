@@ -19,7 +19,7 @@ def capture_page(page: str | Path, out_dir: str | Path, frames: int, fps: int,
                  width: int, height: int, alpha: bool = True, seek: bool = True,
                  clean: bool = False, select: str = "", trim: float = 0.0,
                  ground: str = "#000000", chrome: str | None = None,
-                 settle_ms: int = 1200) -> dict:
+                 settle_ms: int = 1200, start: int = 0) -> dict:
     if not shutil.which("node"):
         raise MediaError("node is required for the capture step")
     if not CAPTURE.exists():
@@ -32,6 +32,8 @@ def capture_page(page: str | Path, out_dir: str | Path, frames: int, fps: int,
            "--alpha", "1" if alpha else "0", "--seek", "1" if seek else "0",
            "--clean", "1" if clean else "0", "--trim", str(trim),
            "--ground", ground, "--settle", str(settle_ms)]
+    if start:
+        cmd += ["--start", str(start)]
     if select:
         cmd += ["--select", select]
     if chrome:
