@@ -1,0 +1,125 @@
+{
+  "spec_version": 2,
+  "id": "chance-a12",
+  "title": "one cell in ninety seven",
+  "world": {
+    "width": 2400,
+    "height": 1500
+  },
+  "palette": {
+    "ink": "#F4F1EA",
+    "dim": "#C8CDD2",
+    "accent": "#E0A24B",
+    "ground": "#0C1014"
+  },
+  "grid": {
+    "x": 240,
+    "y": 240,
+    "step": 20
+  },
+  "data": {
+    "rows": 97,
+    "cols": 97,
+    "selection": {
+      "row": 41,
+      "col": 63
+    },
+    "note": "the 97 by 97 symbol table; the selected cell is the guess the act is about"
+  },
+  "provenance": {
+    "rows": {
+      "class": "derived",
+      "locator": "the task's symbol set: 97 symbols (episode spine, chance 1/97 = 0.0103)"
+    },
+    "cols": {
+      "class": "derived",
+      "locator": "the task's symbol set: 97 symbols (episode spine, chance 1/97 = 0.0103)"
+    },
+    "selection": {
+      "class": "synthetic",
+      "locator": "the guess, illustrative until the argmax binding replaces row 41 column 63"
+    }
+  },
+  "timing": {
+    "lead_s": 0.2,
+    "fps": 30,
+    "dwell_s": {
+      "a12": 0.8
+    }
+  },
+  "ideas": {
+    "a12": "the table is on screen at frame one; one cell of 9409 takes the accent, and that single cell is the floor"
+  },
+  "collections": {
+    "cells": {
+      "repeat": {
+        "count": "rows"
+      },
+      "as": "row",
+      "rows": "cols",
+      "as_row": "col"
+    }
+  },
+  "objects": [
+    {
+      "id": "cell_{row}_{col}",
+      "kind": "rect",
+      "in": "cells",
+      "x": "grid.x + col * grid.step",
+      "y": "grid.y + row * grid.step",
+      "w": "grid.step - 6",
+      "h": "grid.step - 6",
+      "fill": "palette.dim",
+      "source": "cell {row},{col}"
+    },
+    {
+      "id": "accent",
+      "kind": "rect",
+      "x": "grid.x + selection['col'] * grid.step",
+      "y": "grid.y + selection['row'] * grid.step",
+      "w": "grid.step - 6",
+      "h": "grid.step - 6",
+      "fill": "palette.accent",
+      "born": "0.4",
+      "source": "the selected cell"
+    },
+    {
+      "id": "label",
+      "kind": "text",
+      "x": 240,
+      "y": 120,
+      "size": 44,
+      "fill": "palette.ink",
+      "space": "screen",
+      "text": "one in ninety seven",
+      "born": "0.6",
+      "source": "1/97, derived from the table's 97 symbols"
+    }
+  ],
+  "camera": [
+    {
+      "t": 0.0,
+      "x": 1200,
+      "y": 760,
+      "zoom": 1.15
+    },
+    {
+      "t": 2.2,
+      "x": 1160,
+      "y": 700,
+      "zoom": 1.0
+    },
+    {
+      "t": 4.4,
+      "x": 1020,
+      "y": 660,
+      "zoom": 0.82
+    },
+    {
+      "t": 8.85,
+      "x": 1200,
+      "y": 780,
+      "zoom": 0.62
+    }
+  ]
+}

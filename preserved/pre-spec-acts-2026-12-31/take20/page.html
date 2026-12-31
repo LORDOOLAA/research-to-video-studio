@@ -1,0 +1,108 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:#0C1014;overflow:hidden}canvas{display:block}</style></head>
+<body><canvas id="c"></canvas><script>
+const N=97, P=85.9, R=N*P/(2*Math.PI), HALF=(N-1)/2;
+const ACCENT_I=86;
+const ease=t=>t<0?0:t>1?1:t*t*(3-2*t);
+const CELLS=[]; for(let i=0;i<N;i++) for(let j=0;j<N;j++) CELLS.push([i,j]);
+
+// ---- camera: keyframes over (target, distance, pitch); yaw drifts ----
+const KEYS=[
+  {t:0,   Dh:6726, ey:3264, ty:3264},
+  {t:2,   Dh:4900, ey:3300, ty:3300},
+  {t:2.8, Dh:2650, ey:3300, ty:3300},
+  {t:4,   Dh:2560, ey:3300, ty:3300},
+  {t:6.5, Dh:3900, ey:3400, ty:3400},
+  {t:10,  Dh:4500, ey:6293, ty:4123},
+  {t:13,  Dh:4380, ey:6293, ty:4123},
+  {t:20,  Dh:2900, ey:5100, ty:4200}
+];
+function centre(w){
+  let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;
+  for(let i=0;i<N;i++)for(let j=0;j<N;j++){ const p=pos(i,j,{w});
+    if(p.x<x0)x0=p.x; if(p.x>x1)x1=p.x; if(p.z<z0)z0=p.z; if(p.z>z1)z1=p.z; }
+  return {cx:(x0+x1)/2, cz:(z0+z1)/2};
+}
+function camAt(t){
+  const w=ease((t-0.6)/5.0);
+  const yaw=0.075*t+0.35*w;
+  let a=KEYS[0], b=KEYS[KEYS.length-1];
+  for(let i=0;i<KEYS.length-1;i++){ if(t>=KEYS[i].t && t<=KEYS[i+1].t){ a=KEYS[i]; b=KEYS[i+1]; break; } }
+  const span=Math.max(1e-6,b.t-a.t), k=ease((t-a.t)/span);
+  const Dh=a.Dh+(b.Dh-a.Dh)*k, ey=a.ey+(b.ey-a.ey)*k, ty=a.ty+(b.ty-a.ty)*k;
+  const {cx,cz}=centre(w);
+  const E=[cx+Dh*Math.sin(yaw), ey, cz+Dh*Math.cos(yaw)];
+  return {w,yaw,E,T:[cx,ty,cz],D:Math.hypot(Dh,ey-ty)};
+}
+function basis(c){
+  const C=c.E;
+  let f=[c.T[0]-C[0], c.T[1]-C[1], c.T[2]-C[2]];
+  const fl=Math.hypot(f[0],f[1],f[2]); f=f.map(v=>v/fl);
+  let r=[-f[2],0,f[0]]; const rl=Math.hypot(r[0],r[2])||1; r=r.map(v=>v/rl);
+  const u=[r[1]*f[2]-r[2]*f[1], r[2]*f[0]-r[0]*f[2], r[0]*f[1]-r[1]*f[0]];
+  return {C,f,r,u};
+}
+function makeProj(c,W,H,F,ox,oy){
+  const {C,f,r,u}=basis(c);
+  return (x,y,z)=>{
+    const v=[x-C[0],y-C[1],z-C[2]];
+    const zc=v[0]*f[0]+v[1]*f[1]+v[2]*f[2];
+    if(zc<=60) return null;
+    return {sx:ox+W/2+F*(v[0]*r[0]+v[1]*r[1]+v[2]*r[2])/zc,
+            sy:oy+H/2-F*(v[0]*u[0]+v[1]*u[1]+v[2]*u[2])/zc,
+            s:F/zc, z:zc};
+  };
+}
+function pos(i,j,c){
+  const fx=(j-HALF)*P, fy=(i-HALF)*P;
+  const th=(j/(N-1))*2*Math.PI-Math.PI;
+  const cx=R*Math.sin(th), cz=R*Math.cos(th);
+  return {x:fx*(1-c.w)+cx*c.w, y:fy, z:1326*(1-c.w)+cz*c.w};
+}
+function paint(g,t,W,H,F,ox,oy){
+  const c=camAt(t), pr=makeProj(c,W,H,F,ox,oy);
+  const pts=[];
+  for(const [i,j] of CELLS){
+    const w0=pos(i,j,c), p=pr(w0.x,w0.y,w0.z);
+    if(!p) continue;
+    let step=0.155*P*p.s;
+    const wn=pos(i,Math.min(N-1,j+1),c), wv=pos(Math.min(N-1,i+1),j,c);
+    const pn=pr(wn.x,wn.y,wn.z), pv=pr(wv.x,wv.y,wv.z);
+    if(pn){ const d=Math.hypot(pn.sx-p.sx,pn.sy-p.sy); if(d>0.2) step=Math.min(step,0.155*d); }
+    if(pv){ const d=Math.hypot(pv.sx-p.sx,pv.sy-p.sy); if(d>0.2) step=Math.min(step,0.155*d); }
+    pts.push({p,i,r:step});
+  }
+  pts.sort((a,b)=>b.p.z-a.p.z);
+  for(const o of pts){
+    const p=o.p;
+    const shade=0.30+0.70*Math.min(1, Math.pow(5200/p.z,2));
+    if(o.i===ACCENT_I){
+      const k=Math.min(1,shade*1.15);
+      g.fillStyle='rgb('+Math.round(232*k)+','+Math.round(163*k)+','+Math.round(61*k)+')';
+    } else {
+      g.fillStyle='rgb('+Math.round(200*shade)+','+Math.round(205*shade)+','+Math.round(210*shade)+')';
+    }
+    g.beginPath(); g.arc(p.sx,p.sy,Math.max(0.6,o.r),0,6.2832); g.fill();
+  }
+}
+const cv=document.getElementById('c'), ctx=cv.getContext('2d');
+if(window.__PROBE){
+  cv.width=1920; cv.height=1080;
+  window.seek=function(){
+    ctx.fillStyle='#0C1014'; ctx.fillRect(0,0,1920,1080);
+    const ts=window.__PROBE, cols=ts.length<=2?ts.length:2, rows=Math.ceil(ts.length/cols);
+    const cw=1920/cols, ch=1080/rows;
+    ts.forEach((t,n)=>{ const ox=(n%cols)*cw, oy=Math.floor(n/cols)*ch;
+      ctx.save(); ctx.beginPath(); ctx.rect(ox,oy,cw,ch); ctx.clip();
+      paint(ctx,t,cw,ch,cw*1.25,ox,oy); ctx.restore();
+      ctx.strokeStyle='#233'; ctx.strokeRect(ox+0.5,oy+0.5,cw-1,ch-1);
+    });
+    return true;
+  };
+  window.__duration=1; window.seek();
+} else {
+  cv.width=1920; cv.height=1080;
+  const draw=t=>{ ctx.fillStyle='#0C1014'; ctx.fillRect(0,0,1920,1080); paint(ctx,t,1920,1080,2400,0,0); };
+  window.__duration=20; window.seek=function(t){ draw(t); return true; };
+  draw(0);
+}
+</script></body></html>

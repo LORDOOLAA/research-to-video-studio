@@ -1,0 +1,201 @@
+{
+ "audio_duration_s": 8.85,
+ "method": "energy segmentation (RMS, 10 ms hop, 25 ms window, -30 dB, 50 ms gap merge, 40 ms min); words allocated to each measured phrase and spread inside it by character length",
+ "measured_phrase_boundaries": [
+  [
+   0.26,
+   2.26
+  ],
+  [
+   2.57,
+   4.84
+  ],
+  [
+   5.22,
+   5.6
+  ],
+  [
+   5.65,
+   6.2
+  ],
+  [
+   6.45,
+   6.89
+  ],
+  [
+   6.94,
+   7.95
+  ],
+  [
+   8.02,
+   8.42
+  ],
+  [
+   8.51,
+   8.61
+  ]
+ ],
+ "verification": "8 phrases detected against 32 words: this recording does not pause between words, so word times inside a phrase are derived, not measured. Phrase boundaries are measured.",
+ "words": [
+  {
+   "word": "For",
+   "start_s": 0.26,
+   "end_s": 0.427
+  },
+  {
+   "word": "a",
+   "start_s": 0.427,
+   "end_s": 0.482
+  },
+  {
+   "word": "table",
+   "start_s": 0.482,
+   "end_s": 0.76
+  },
+  {
+   "word": "of",
+   "start_s": 0.76,
+   "end_s": 0.871
+  },
+  {
+   "word": "ninety",
+   "start_s": 0.871,
+   "end_s": 1.204
+  },
+  {
+   "word": "seven",
+   "start_s": 1.204,
+   "end_s": 1.482
+  },
+  {
+   "word": "symbols,",
+   "start_s": 1.482,
+   "end_s": 1.927
+  },
+  {
+   "word": "a",
+   "start_s": 1.927,
+   "end_s": 1.982
+  },
+  {
+   "word": "blind",
+   "start_s": 1.982,
+   "end_s": 2.26
+  },
+  {
+   "word": "guess",
+   "start_s": 2.57,
+   "end_s": 2.904
+  },
+  {
+   "word": "is",
+   "start_s": 2.904,
+   "end_s": 3.037
+  },
+  {
+   "word": "one",
+   "start_s": 3.037,
+   "end_s": 3.238
+  },
+  {
+   "word": "cell",
+   "start_s": 3.238,
+   "end_s": 3.505
+  },
+  {
+   "word": "in",
+   "start_s": 3.505,
+   "end_s": 3.638
+  },
+  {
+   "word": "ninety",
+   "start_s": 3.638,
+   "end_s": 4.039
+  },
+  {
+   "word": "seven.",
+   "start_s": 4.039,
+   "end_s": 4.439
+  },
+  {
+   "word": "That",
+   "start_s": 4.439,
+   "end_s": 4.706
+  },
+  {
+   "word": "is",
+   "start_s": 4.706,
+   "end_s": 4.84
+  },
+  {
+   "word": "the",
+   "start_s": 5.22,
+   "end_s": 5.362
+  },
+  {
+   "word": "floor",
+   "start_s": 5.362,
+   "end_s": 5.6
+  },
+  {
+   "word": "the",
+   "start_s": 5.65,
+   "end_s": 5.886
+  },
+  {
+   "word": "task",
+   "start_s": 5.886,
+   "end_s": 6.2
+  },
+  {
+   "word": "allows,",
+   "start_s": 6.45,
+   "end_s": 6.758
+  },
+  {
+   "word": "and",
+   "start_s": 6.758,
+   "end_s": 6.89
+  },
+  {
+   "word": "it",
+   "start_s": 6.94,
+   "end_s": 7.075
+  },
+  {
+   "word": "is",
+   "start_s": 7.075,
+   "end_s": 7.209
+  },
+  {
+   "word": "not",
+   "start_s": 7.209,
+   "end_s": 7.411
+  },
+  {
+   "word": "where",
+   "start_s": 7.411,
+   "end_s": 7.748
+  },
+  {
+   "word": "our",
+   "start_s": 7.748,
+   "end_s": 7.95
+  },
+  {
+   "word": "network",
+   "start_s": 8.02,
+   "end_s": 8.275
+  },
+  {
+   "word": "ends",
+   "start_s": 8.275,
+   "end_s": 8.42
+  },
+  {
+   "word": "up.",
+   "start_s": 8.51,
+   "end_s": 8.61
+  }
+ ]
+}
