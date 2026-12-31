@@ -27,7 +27,7 @@ picture.
 | A camera move keyed to a word resolves, or the build refuses | `adapters/clock.check_cues` | **artifact** | refuses the build |
 | Legible things are screen space, and screen-space text gets a backing plate | `adapters/act.screen_overlap` | **artifact** | geometry from the act, not from the frame |
 | A mark that summarises a body differs from it in tone | `adapters/act.mark_contrast` | **artifact** and **frame** | `trace_contrast` measures 3.36:1 from the pixels of the final frame |
-| A resolve keeps its ground: the source stays as the ground and the two share an edge | ADR 0006, act model docstring | **none** | no check yet; the learning act was fixed by hand |
+| A resolve keeps its ground: the source stays as the ground and the two share an edge | ADR 0006, `adapters/act.check_resolves` | **artifact** | refuses the build: a member gone before the resolver arrives, or any resolver point more than 2.0 from the nearest member's box |
 | The camera answers a question: after a push, something entered, something left, or the emptiness is the point | ADR 0006, act model docstring | **none** | a judgement, and it stays one |
 | The counter equals what is on screen | act model docstring | **frame** and artifact | `qa/act_frames.cells_in_frame` counts bodies; it found 122 in the final frame against a declared 122 |
 | The last counter bucket lives to the end | `examples/learning-world/build_act.py` | **artifact** | |

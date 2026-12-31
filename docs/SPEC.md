@@ -34,6 +34,7 @@ six-scene episode):
 | Composition gates | coverage band, object floor, quadrants, midpoint | measured on the rendered clip |
 | Deformation | a closed set of named deformations, each taking an animated scalar | `wrap` takes axis, centre, radius, span, amount; span, radius and the collection's width must agree or the build refuses |
 | Perspective | declared on the camera, checked by the near-to-far ratio | a point at or behind the camera plane has no image and is not drawn |
+| Resolves | `"resolves": "cells"` on the object that grows out of a collection | the build turns it into the members' ids; a name that is not a collection refuses, and so does a resolve whose points do not touch its members or whose source is gone before it arrives |
 | Pairs | `"as_pair": ["px", "py"]` on a collection whose members are two-number rows | each member gives two scalars, so a scatter reads `px` and `py`; a member that is not a pair, a pair that is not two numbers, or a name list that is not two names refuses |
 | Anchors | a property that resolves to another object's value: `{"anchor": "node_k", "field": "x"}` | resolved every frame, so an edge follows a node that moves; a missing target, a field the target lacks, or a circle of anchors refuses at build time |
 | Heads | a line with `{"head": {"length": 18, "angle": 0.5}}` draws an arrow: the head is two strokes at the tip, part of the same object | follows the shaft wherever its end goes, keyed, anchored or sampled; a head with no length, an angle past a right angle, or a head in a projecting act refuses |

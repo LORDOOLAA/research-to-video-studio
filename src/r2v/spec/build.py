@@ -603,6 +603,34 @@ def check_anchors(objects: list[dict]) -> list[str]:
     return problems
 
 
+def check_resolves(spec: dict, objects: list[dict]) -> list[str]:
+    """A resolve names what it resolves: one object growing out of a collection of others.
+
+    The act model's rule is that a resolve keeps its ground - the source stays on screen
+    and the two share an edge - and until now the spec had no way to say that a thing
+    resolves anything. The declaration says which collection it resolves; the build turns
+    that into the members' ids so the renderer-side check can measure the relationship
+    without knowing about collections.
+    """
+    problems: list[str] = []
+    names = set((spec.get("collections") or {}))
+    for obj in objects:
+        target = obj.get("resolves")
+        if target is None:
+            continue
+        members = [other["id"] for other in objects if other.get("_collection") == target]
+        if not members:
+            if target in names:
+                problems.append(f"{obj.get('id')}.resolves: the collection {target!r} produced no "
+                                f"objects, so there is nothing to resolve")
+            else:
+                problems.append(f"{obj.get('id')}.resolves: {target!r} is not a collection in this "
+                                f"spec. A resolve names the collection it grows out of.")
+            continue
+        obj["resolves"] = members
+    return problems
+
+
 def check_samples(objects: list[dict]) -> list[str]:
     """A sample names a series and a place on it, and both have to exist.
 
@@ -815,6 +843,9 @@ def expand(spec: dict, narration: dict) -> dict:
     problems = check_anchors(objects)
     if problems:
         raise SpecError("the act's anchors do not resolve:\n  " + "\n  ".join(problems))
+    problems = check_resolves(spec, objects)
+    if problems:
+        raise SpecError("the act's resolves do not resolve:\n  " + "\n  ".join(problems))
     problems = check_samples(objects)
     if problems:
         raise SpecError("the act's samples do not resolve:\n  " + "\n  ".join(problems))
@@ -863,7 +894,10 @@ def _object(template: dict, scope: dict, plan: dict, duration: float) -> dict:
                         f"a scope that provides {names}, and an id may only use those.")
     obj: dict = {"id": obj_id, "type": template["kind"]}
     for key, value in template.items():
-        if key in ("id", "kind", "in", "born", "dies", "source", "live_count_of"):
+        if key in ("id", "kind", "in", "born", "dies", "source", "live_count_of",
+                   "resolves"):
+            # resolves names a collection, and a collection name is also a name in scope,
+            # so taking it through the binding path would evaluate it to nothing.
             continue
         if isinstance(value, dict) and "keys" in value:
             # The shape the other implementation wrote: a property is an object holding a
@@ -934,6 +968,8 @@ def _object(template: dict, scope: dict, plan: dict, duration: float) -> dict:
                 obj[key] = value
         else:
             obj[key] = value
+    if template.get("resolves"):
+        obj["resolves"] = template["resolves"]
     if template.get("stagger"):
         # "born between this moment and that moment" is how a group arrives; the
         # windows are usually words, so a re-recorded read moves the whole group.

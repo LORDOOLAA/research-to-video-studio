@@ -294,7 +294,7 @@ KIND_FIELDS = {
     "rect": {"x", "y", "w", "h", "rx", "fill", "stroke", "stroke-width"},
     "line": {"x1", "y1", "x2", "y2", "stroke", "width", "head"},
     "text": {"x", "y", "size", "fill", "weight", "text"},
-    "polyline": {"points", "stroke", "width", "fill"},
+    "polyline": {"points", "stroke", "width", "fill", "resolves"},
 }
 
 
@@ -344,6 +344,65 @@ def check_fields(act: dict) -> list[str]:
                     f"{name} would be read and dropped, and the element would keep the size it "
                     f"was built with.")
     return problems
+
+
+def check_resolves(act: dict) -> list[str]:
+    """A resolve keeps its ground: the source is still there and the two share an edge.
+
+    ADR 0006 states the rule and nothing has ever checked it; the learning act was fixed
+    by hand. The declaration says which objects a thing resolves, so the relationship is
+    measurable: every point of the resolver has to touch one of them, and none of them may
+    be gone by the time the resolver arrives. Two layers with a gap between them make the
+    opposite claim - that the curve is a separate thing that happens to be nearby.
+    """
+    problems: list[str] = []
+    by_id = {obj.get("id"): obj for obj in act.get("objects", [])}
+    for obj in act.get("objects", []):
+        members = obj.get("resolves")
+        if not members:
+            continue
+        where = obj.get("id", "?")
+        gone = [name for name in members
+                if float((by_id.get(name) or {}).get("dies", act.get("duration_s", 0.0)))
+                <= float(obj.get("born", 0.0))]
+        if gone:
+            problems.append(f"{where}: resolves {', '.join(sorted(gone)[:3])}, which is gone by "
+                            f"{obj.get('born', 0.0)}s. A resolve keeps its ground: the source is "
+                            f"still on screen when the thing that grew from it arrives.")
+            continue
+        points = obj.get("points") or []
+        if not points:
+            continue
+        worst = None
+        for index, point in enumerate(points):
+            nearest = None
+            for name in members:
+                member = by_id.get(name)
+                if not member:
+                    continue
+                gap = _distance_to_box(float(point[0]), float(point[1]), member)
+                if nearest is None or gap < nearest:
+                    nearest = gap
+            if nearest is not None and (worst is None or nearest > worst[1]):
+                worst = (index, nearest)
+        if worst and worst[1] > _RESOLVE_GAP:
+            problems.append(f"{where}: point {worst[0]} is {worst[1]:.1f} from the nearest of the "
+                            f"{len(members)} objects it resolves, so the two do not share an edge. "
+                            f"A resolve keeps its ground: the thing it came from stays on screen "
+                            f"and the two touch.")
+    return problems
+
+
+# How far a resolving point may sit from the object it resolves and still be touching it.
+_RESOLVE_GAP = 2.0
+
+
+def _distance_to_box(x: float, y: float, obj: dict) -> float:
+    left, top = float(obj.get("x", 0)), float(obj.get("y", 0))
+    right, bottom = left + float(obj.get("w", 0)), top + float(obj.get("h", 0))
+    dx = max(left - x, 0.0, x - right)
+    dy = max(top - y, 0.0, y - bottom)
+    return (dx * dx + dy * dy) ** 0.5
 
 
 def check_heads(act: dict) -> list[str]:
@@ -411,6 +470,9 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
     problems = check_fields(act)
     if problems:
         raise ActError("the act names properties nothing understands:\n  " + "\n  ".join(problems))
+    problems = check_resolves(act)
+    if problems:
+        raise ActError("the act's resolves do not resolve:\n  " + "\n  ".join(problems))
     problems = check_heads(act)
     if problems:
         raise ActError("the act's heads do not resolve:\n  " + "\n  ".join(problems))
