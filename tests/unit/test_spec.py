@@ -430,3 +430,37 @@ class CameraTests(unittest.TestCase):
             expand(self._spec({"t": 0, "zoom": 1, "tilt": 0.2}), self._narration())
         self.assertIn("tilt", str(caught.exception))
         self.assertIn("perspective", str(caught.exception))
+
+
+class HardCutTests(unittest.TestCase):
+    """A discrete swap is two keyframes at one time: no fade, no second mechanism."""
+
+    def _spec(self, fill) -> dict:
+        return {"spec_version": 2, "id": "s",
+                "data": {"rows": 2},
+                "provenance": {"rows": {"class": "synthetic", "locator": "t"}},
+                "timing": {"lead_s": 0.0, "fps": 30, "dwell_s": {}},
+                "collections": {"cells": {"repeat": {"count": "rows"}, "as": "i"}},
+                "camera": [{"t": 0, "x": 0, "y": 0, "zoom": 1}],
+                "objects": [{"id": "c_{i}", "kind": "rect", "in": "cells", "x": 0, "y": 0,
+                             "w": 30, "h": 30, "fill": fill, "source": "c {i}"}]}
+
+    def _narration(self):
+        return {"scenes": [{"id": "a01", "text": "one two", "speech_s": 2.0,
+                            "words": [{"word": "one", "start_s": 0.0, "end_s": 1.0},
+                                      {"word": "two", "start_s": 1.0, "end_s": 2.0}]}]}
+
+    def test_a_colour_track_steps_and_keeps_its_words(self):
+        fill = {"keys": [{"t": 1.0, "v": "#2A2F35"}, {"t": 1.0, "v": "#C8761E"}]}
+        act = expand(self._spec(fill), self._narration())
+        track = act["objects"][0]["keys"]["fill"]
+        self.assertEqual(track[0][1], "#2A2F35")
+        self.assertEqual(track[1][1], "#C8761E")
+        self.assertEqual(track[0][0], track[1][0])
+
+    def test_a_number_in_a_track_is_still_a_number(self):
+        move = {"keys": [{"t": 0.0, "v": "0"}, {"t": 1.0, "v": "40"}]}
+        spec = self._spec("#2A2F35")
+        spec["objects"][0]["x"] = move
+        act = expand(spec, self._narration())
+        self.assertEqual(act["objects"][0]["keys"]["x"], [[0.0, 0.0], [1.0, 40.0]])

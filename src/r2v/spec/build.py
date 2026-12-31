@@ -717,8 +717,17 @@ def _object(template: dict, scope: dict, plan: dict, duration: float) -> dict:
                 if isinstance(when, str):
                     when = evaluate(when, scope) if is_binding(when, scope) else float(when)
                 amount = point["v"]
-                if isinstance(amount, str):
-                    amount = evaluate(amount, scope) if is_binding(amount, scope) else float(amount)
+                if isinstance(amount, str) and is_binding(amount, scope):
+                    amount = evaluate(amount, scope)
+                elif isinstance(amount, str):
+                    # A keyframe holds a number or a word. A colour or a label is a
+                    # discrete swap: the renderer steps a non-numeric track at the
+                    # midpoint, which is what "one cell accented on a hard cut" is -
+                    # two keyframes at the same time, no fade between them.
+                    try:
+                        amount = float(amount)
+                    except ValueError:
+                        pass
                 track.append([round(float(when), 3), amount])
             obj.setdefault("keys", {})[key] = track
             continue
