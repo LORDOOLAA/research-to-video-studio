@@ -46,11 +46,11 @@ SCRIPT = {
     "thesis": "the pipeline works",
     "scenes": [
         {"id": "s01", "act": 1, "idea": "first idea",
-         "narration": "one two three four five six", "claim_ids": ["c.one"]},
+         "narration": "a short first line about the idea", "claim_ids": ["c.one"]},
         {"id": "s02", "act": 2, "idea": "second idea",
-         "narration": "seven eight nine ten eleven twelve", "claim_ids": ["c.two"]},
+         "narration": "a second line that explains the chart", "claim_ids": ["c.two"]},
         {"id": "s03", "act": 3, "idea": "third idea",
-         "narration": "thirteen fourteen fifteen sixteen", "claim_ids": []},
+         "narration": "a third line to close the scene", "claim_ids": []},
     ],
 }
 STORYBOARD = {
@@ -66,8 +66,8 @@ STORYBOARD = {
          "content": {"title": "a chart", "series": {"labels": ["ratio"], "values": [0.5]}}},
         {"id": "s03", "script_scene_id": "s03", "duration_s": 1.5, "visual_kind": "diagram",
          "claim_ids": [], "content": {"title": "a diagram",
-                                      "nodes": [{"id": "n1", "label": "one", "x": 0.3, "y": 0.5},
-                                                {"id": "n2", "label": "two", "x": 0.7, "y": 0.5}],
+                                      "nodes": [{"id": "n1", "label": "alpha", "x": 0.3, "y": 0.5},
+                                                {"id": "n2", "label": "beta", "x": 0.7, "y": 0.5}],
                                       "edges": [{"from": "n1", "to": "n2"}]}},
     ],
 }

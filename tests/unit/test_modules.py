@@ -10,7 +10,7 @@ from r2v.modules.curriculum import graph as curriculum
 from r2v.modules.direction.selector import Selector
 from r2v.modules.discovery.pipeline import discover, normalise_title
 from r2v.modules.evaluation import AXES, evaluate
-from r2v.modules.research.claims import number_binding, traceability, verify
+from r2v.modules.research.claims import number_binding, traceability, verify, word_numbers
 from r2v.modules.story.script import check_script, check_storyboard, estimate_seconds
 
 
@@ -289,3 +289,33 @@ class NumberBindingTests(unittest.TestCase):
     def test_a_scene_citing_nothing_cannot_carry_a_number(self):
         script = {"scenes": [{"id": "s1", "claim_ids": [], "narration": "There are 23 people."}]}
         self.assertEqual(len(number_binding(script["scenes"], self._ledger())["unbound"]), 1)
+
+
+class WordNumberTests(unittest.TestCase):
+    """The demo says "twenty three", so the check has to read words, not only digits."""
+
+    def test_a_spelled_number_is_read(self):
+        self.assertEqual(word_numbers("a room of twenty three people"),
+                         [{"text": "twenty three", "number": "23"}])
+
+    def test_a_hundred_and_eighty_three_is_one_number(self):
+        self.assertEqual(word_numbers("nearer a hundred and eighty three")[0]["number"], "183")
+
+    def test_a_spoken_decimal_is_read(self):
+        self.assertEqual(word_numbers("about one point one seven seven")[0]["number"], "1.177")
+
+    def test_ordinary_english_is_not_a_number(self):
+        self.assertEqual(word_numbers("subtract from one"), [])
+        self.assertEqual(word_numbers("one of them"), [])
+
+    def test_a_spelled_fabrication_is_refused(self):
+        ledger = {"claims": [{"id": "c.one", "value": "0.5073"}]}
+        script = [{"id": "s1", "claim_ids": ["c.one"],
+                   "narration": "It helps ninety nine percent of people."}]
+        self.assertEqual(len(number_binding(script, ledger)["unbound"]), 1)
+
+    def test_a_rounded_spoken_value_matches_the_ledger(self):
+        ledger = {"claims": [{"id": "c.one", "value": "1.1774"}]}
+        script = [{"id": "s1", "claim_ids": ["c.one"],
+                   "narration": "about one point one seven seven"}]
+        self.assertEqual(number_binding(script, ledger)["unbound"], [])

@@ -2,6 +2,25 @@
   "paper_id": "demo:birthday-problem",
   "claims": [
     {
+      "id": "b.room",
+      "statement": "The room in the opening scene holds 23 people.",
+      "value": 23,
+      "unit": "people",
+      "provenance": "original_experiment",
+      "reproduction_id": "exact-enumeration",
+      "source_locator": "chosen for this episode: the smallest n whose share chance passes one half",
+      "confidence": "high"
+    },
+    {
+      "id": "b.guess",
+      "statement": "The number most people guess, before being told, is nearer 183 than 23.",
+      "value": 183,
+      "unit": "people",
+      "provenance": "interpretation",
+      "source_locator": "the folk estimate this episode corrects; not a measured quantity",
+      "confidence": "low"
+    },
+    {
       "id": "b.p23",
       "statement": "With 23 people the chance that two share a birthday is slightly over one half.",
       "value": "0.5073",
@@ -39,6 +58,15 @@
       "provenance": "reproduced",
       "reproduction_id": "exact-enumeration",
       "source_locator": "computed: sqrt(2 ln 2)",
+      "confidence": "high"
+    },
+    {
+      "id": "b.pool",
+      "statement": "The comparison pool in the closing scene holds 1000 equally likely values.",
+      "value": 1000,
+      "unit": "values",
+      "provenance": "interpretation",
+      "source_locator": "the example chosen to show the rule generalises; any pool works",
       "confidence": "high"
     },
     {

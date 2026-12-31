@@ -7,9 +7,11 @@
       "id": "s01",
       "act": 1,
       "idea": "The answer is far smaller than intuition suggests",
-      "narration": "Ask a room of twenty three people whether two of them share a birthday, and it is more likely than not that they do. Most people guess the number is nearer a hundred and eighty.",
+      "narration": "Ask a room of twenty three people whether two of them share a birthday, and it is more likely than not that they do. Most people guess the number is nearer a hundred and eighty three.",
       "claim_ids": [
-        "b.p23"
+        "b.p23",
+        "b.room",
+        "b.guess"
       ],
       "visual_intent": "a held title card"
     },
@@ -19,7 +21,8 @@
       "idea": "The probability crosses one half at 23 people",
       "narration": "Here is the curve. Each bar is a group size, and the height is the chance that at least two people in it share a birthday. It climbs steeply, and it crosses one half at twenty three.",
       "claim_ids": [
-        "b.p23"
+        "b.p23",
+        "b.room"
       ],
       "visual_intent": "the probability curve as bars"
     },
@@ -40,7 +43,8 @@
       "narration": "The reason it climbs so fast is that we are not comparing each person to the room. Every pair is a comparison, and twenty three people hold two hundred and fifty three pairs.",
       "claim_ids": [
         "b.pairs",
-        "b.expected"
+        "b.expected",
+        "b.room"
       ],
       "visual_intent": "people, pairs, chance"
     },
@@ -59,7 +63,8 @@
       "narration": "The same arithmetic applies to any pool of equally likely options. Half odds arrive at about one point one eight times the square root of the pool. Thirty eight people clear a thousand possible values.",
       "claim_ids": [
         "b.constant",
-        "b.thousand"
+        "b.thousand",
+        "b.pool"
       ],
       "visual_intent": "the general rule"
     }

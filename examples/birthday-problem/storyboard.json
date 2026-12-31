@@ -35,6 +35,7 @@
       ],
       "content": {
         "title": "Chance of a shared birthday",
+        "data_claim": "b.p23",
         "series": {
           "labels": [
             "2",
@@ -179,6 +180,7 @@
       ],
       "content": {
         "title": "Count the opposite",
+        "data_claim": "b.p23",
         "lines": [
           {
             "expression": "P(none match) = (365/365)(364/365)...(365-n+1)/365)"
@@ -208,6 +210,7 @@
       ],
       "content": {
         "title": "Where the pairs come from",
+        "data_claim": "b.pairs",
         "nodes": [
           {
             "id": "people",

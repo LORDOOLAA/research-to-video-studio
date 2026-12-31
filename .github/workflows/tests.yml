@@ -31,5 +31,32 @@ jobs:
       - name: Put Chrome on the path the framework looks at
         run: echo "R2V_CHROME=${{ steps.chrome.outputs.chrome-path }}" >> "$GITHUB_ENV"
 
+      # The capture browser runs with its sandbox on, deliberately: the page it
+      # renders can contain text from a paper. A hosted runner ships Chrome's
+      # setuid helper unowned, so Chrome aborts before it opens a debugging port
+      # and the capture test fails. The machine gets configured; the sandbox stays.
+      # Resolve the helper from the Chrome this job actually uses, and fail loudly
+      # rather than skipping, so a runner image change cannot silently turn the
+      # capture test into a skip.
+      - name: Give the sandbox helper the ownership Chrome requires
+        run: |
+          chrome_bin="${{ steps.chrome.outputs.chrome-path }}"
+          chrome_dir="$(dirname "$(readlink -f "$chrome_bin")")"
+          helper="$(find "$chrome_dir" -maxdepth 2 -name chrome-sandbox -type f | head -n 1)"
+          if [ -z "$helper" ]; then
+            echo "::error::no chrome-sandbox helper under $chrome_dir (looked from $chrome_bin)."
+            echo "The capture browser needs its sandbox; if this runner image has moved the"
+            echo "helper, update this step rather than disabling the sandbox."
+            exit 1
+          fi
+          echo "sandbox helper: $helper"
+          sudo chown root:root "$helper"
+          sudo chmod 4755 "$helper"
+          stat -c '%n %U:%G %A' "$helper"
+          if [ ! -u "$helper" ]; then
+            echo "::error::$helper is not setuid after chmod; Chrome will refuse to start."
+            exit 1
+          fi
+
       - name: Run the suite
         run: python3 -m unittest discover -s tests -t . -v

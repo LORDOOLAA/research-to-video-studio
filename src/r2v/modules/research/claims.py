@@ -153,6 +153,33 @@ def _canonical(value: str) -> str:
     return f"{number:.10g}"
 
 
+def _accepted_values(claim: dict) -> list[float]:
+    """The claim's value as numbers, in its own scale and in percent form."""
+    out: list[float] = []
+    raw = claim.get("value")
+    if raw is None:
+        return out
+    for candidate in (raw, *re.findall(r"-?\d+(?:\.\d+)?", str(raw))):
+        try:
+            number = float(str(candidate).replace(",", ""))
+        except ValueError:
+            continue
+        out.extend([number, number * 100, number / 100])
+    return out
+
+
+def _matches(spoken: str, claim_values: list[float]) -> bool:
+    """A number spoken aloud is rounded: 1.177 has to accept a ledger's 1.1774."""
+    try:
+        value = float(spoken)
+    except ValueError:
+        return False
+    for accepted in claim_values:
+        if abs(value - accepted) <= max(abs(accepted) * 0.005, 1e-9):
+            return True
+    return False
+
+
 def _accepted_numbers(claim: dict) -> set[str]:
     """Every form a claim's value may legitimately appear in, including percent."""
     out: set[str] = set()
@@ -228,16 +255,19 @@ def number_binding(scenes: list[dict], ledger: dict, storyboard: list[dict] | No
     for scene in scenes:
         cited = [claims[cid] for cid in scene.get("claim_ids") or [] if cid in claims]
         accepted: set[str] = set()
+        accepted_values: list[float] = []
         for claim in cited:
             accepted |= _accepted_numbers(claim)
+            accepted_values.extend(_accepted_values(claim))
         cited_ids = {claim["id"] for claim in cited}
         for name in sorted(declared.get(scene.get("id"), set()) - cited_ids):
             unbound.append(f"{scene.get('id', '?')}: the picture says its numbers come from "
                            f"{name!r}, which this scene does not cite")
         text = " ".join([str(scene.get("narration", "")), on_screen.get(scene.get("id"), "")])
-        for found in spoken_numbers(text):
+        candidates = spoken_numbers(text) + word_numbers(text)
+        for found in candidates:
             checked += 1
-            if found["number"] not in accepted:
+            if found["number"] not in accepted and not _matches(found["number"], accepted_values):
                 unbound.append(f"{scene.get('id', '?')}: {found['text']!r} appears in the "
                                f"{'picture' if found['text'] in on_screen.get(scene.get('id'), '') else 'narration'} "
                                f"but no claim it cites carries that value")
@@ -278,3 +308,93 @@ def bind_script(script: dict, visuals: list[dict], ledger: dict) -> dict:
                        "claim_ids": source.get("claim_ids") or visual.get("claim_ids") or [],
                        "narration": source.get("narration", "")})
     return number_binding(joined, ledger, visuals or [])
+
+
+# -- numbers written as words ---------------------------------------------
+# The demo says "twenty three", not "23", so a digit-only check read zero numbers
+# and would not have caught the fabrication that started this. These are the words
+# an English sentence uses for a number, and the parser below turns a run of them
+# into the number it names.
+UNITS = {"zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
+         "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12,
+         "thirteen": 13, "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17,
+         "eighteen": 18, "nineteen": 19}
+TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60,
+        "seventy": 70, "eighty": 80, "ninety": 90}
+SCALES = {"hundred": 100, "thousand": 1000, "million": 1000000}
+CONNECTORS = {"and", "a", "an", "point"}
+WORD_TOKEN = re.compile(r"[A-Za-z]+")
+
+
+def _run_value(tokens: list[str]) -> float | None:
+    total = 0
+    current = 0
+    digits = ""
+    decimal = False
+    seen = False
+    for token in tokens:
+        if token == "point":
+            decimal = True
+            continue
+        if decimal:
+            if token in UNITS and UNITS[token] < 10:
+                digits += str(UNITS[token])
+            else:
+                return None
+            continue
+        if token in UNITS:
+            current += UNITS[token]
+            seen = True
+        elif token in TENS:
+            current += TENS[token]
+            seen = True
+        elif token in SCALES:
+            scale = SCALES[token]
+            if scale == 100:
+                current = max(current, 1) * 100
+            else:
+                total += max(current, 1) * scale
+                current = 0
+            seen = True
+        elif token in CONNECTORS:
+            continue
+        else:
+            return None
+    if not seen:
+        return None
+    value = float(total + current)
+    if digits:
+        value = float(f"{value:.0f}.{digits}")
+    return value
+
+
+def word_numbers(text: str) -> list[dict]:
+    """Number phrases written as words, in the order they appear.
+
+    A lone "one" or "a" is not treated as a number: "subtract from one" and "one of
+    them" are English, not arithmetic. A run has to be either more than one word or
+    a number other than one to count.
+    """
+    tokens = WORD_TOKEN.findall(str(text or ""))
+    found: list[dict] = []
+    run: list[str] = []
+    for token in tokens + [""]:
+        lowered = token.lower()
+        if lowered in UNITS or lowered in TENS or lowered in SCALES or (
+                lowered in CONNECTORS and (run or lowered in ("a", "an"))):
+            run.append(lowered)
+            continue
+        if run:
+            words = [word for word in run if word not in CONNECTORS] or run
+            value = _run_value(run)
+            # A small cardinal word is usually grammar: "two of them share a
+            # birthday" is not an assertion about the number two. A digit is always
+            # read, so "2" and "99%" are checked; the words one to ten are not,
+            # which is a stated limit of this check rather than a silent exemption.
+            single_weak = len(words) == 1 and (
+                words[0] in ("one", "a", "an")
+                or (value is not None and float(value).is_integer() and value <= 10))
+            if value is not None and not single_weak:
+                found.append({"text": " ".join(run), "number": _canonical(str(value))})
+            run = []
+    return found

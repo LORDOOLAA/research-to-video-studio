@@ -67,6 +67,17 @@ def main() -> None:
     claims = {
         "paper_id": "demo:birthday-problem",
         "claims": [
+            {"id": "b.room", "statement": "The room in the opening scene holds 23 people.",
+             "value": 23, "unit": "people", "provenance": "original_experiment",
+             "reproduction_id": "exact-enumeration",
+             "source_locator": "chosen for this episode: the smallest n whose share chance "
+                               "passes one half",
+             "confidence": "high"},
+            {"id": "b.guess", "statement": "The number most people guess, before being told, is "
+                                           "nearer 183 than 23.",
+             "value": 183, "unit": "people", "provenance": "interpretation",
+             "source_locator": "the folk estimate this episode corrects; not a measured quantity",
+             "confidence": "low"},
             {"id": "b.p23", "statement": "With 23 people the chance that two share a birthday "
                                           "is slightly over one half.",
              "value": f"{p23:.4f}", "unit": "probability", "provenance": "reproduced",
@@ -87,6 +98,11 @@ def main() -> None:
              "value": f"{constant:.4f}", "unit": "multiplier", "provenance": "reproduced",
              "reproduction_id": "exact-enumeration",
              "source_locator": "computed: sqrt(2 ln 2)", "confidence": "high"},
+            {"id": "b.pool", "statement": "The comparison pool in the closing scene holds 1000 "
+                                          "equally likely values.",
+             "value": 1000, "unit": "values", "provenance": "interpretation",
+             "source_locator": "the example chosen to show the rule generalises; any pool works",
+             "confidence": "high"},
             {"id": "b.thousand", "statement": "With 1000 equally likely options, the half-odds "
                                               "group size is 38.",
              "value": thousand, "unit": "people", "provenance": "reproduced",
@@ -127,6 +143,11 @@ def main() -> None:
              "what": "Compute the complement product and the pair counts in exact arithmetic.",
              "status": "reproduced",
              "artifact": "examples/birthday-problem/build_demo.py",
+             "code": "examples/birthday-problem/build_demo.py",
+             "command": "python3 examples/birthday-problem/build_demo.py",
+             "environment": "python 3 (standard library only), no third-party packages",
+             "output": "the claim values in this ledger: 0.5073, 253, 0.693, 1.1774, 38",
+             "deterministic": True,
              "notes": "Every number in the episode comes from this run."}
         ],
         "sources": ["standard probability result; no paper is required for this demo"],
@@ -142,14 +163,14 @@ def main() -> None:
              "idea": "The answer is far smaller than intuition suggests",
              "narration": "Ask a room of twenty three people whether two of them share a "
                           "birthday, and it is more likely than not that they do. Most people "
-                          "guess the number is nearer a hundred and eighty.",
-             "claim_ids": ["b.p23"], "visual_intent": "a held title card"},
+                          "guess the number is nearer a hundred and eighty three.",
+             "claim_ids": ["b.p23", "b.room", "b.guess"], "visual_intent": "a held title card"},
             {"id": "s02", "act": 1,
              "idea": "The probability crosses one half at 23 people",
              "narration": "Here is the curve. Each bar is a group size, and the height is the "
                           "chance that at least two people in it share a birthday. It climbs "
                           "steeply, and it crosses one half at twenty three.",
-             "claim_ids": ["b.p23"], "visual_intent": "the probability curve as bars"},
+             "claim_ids": ["b.p23", "b.room"], "visual_intent": "the probability curve as bars"},
             {"id": "s03", "act": 2,
              "idea": "Counting the opposite is the easy route",
              "narration": "The clean way in is to count the opposite. The first person can be "
@@ -161,7 +182,8 @@ def main() -> None:
              "narration": "The reason it climbs so fast is that we are not comparing each person "
                           "to the room. Every pair is a comparison, and twenty three people hold "
                           "two hundred and fifty three pairs.",
-             "claim_ids": ["b.pairs", "b.expected"], "visual_intent": "people, pairs, chance"},
+             "claim_ids": ["b.pairs", "b.expected", "b.room"],
+             "visual_intent": "people, pairs, chance"},
             {"id": "s05", "act": 3,
              "idea": "The result rests on assumptions worth naming",
              "narration": "Two assumptions are doing quiet work here: that every day is equally "
@@ -173,7 +195,8 @@ def main() -> None:
              "narration": "The same arithmetic applies to any pool of equally likely options. "
                           "Half odds arrive at about one point one eight times the square root "
                           "of the pool. Thirty eight people clear a thousand possible values.",
-             "claim_ids": ["b.constant", "b.thousand"], "visual_intent": "the general rule"},
+             "claim_ids": ["b.constant", "b.thousand", "b.pool"],
+             "visual_intent": "the general rule"},
         ],
     }
 
@@ -190,14 +213,14 @@ def main() -> None:
             {"id": "s02", "script_scene_id": "s02", "duration_s": 12.0,
              "visual_kind": "statistical_chart", "claim_ids": ["b.p23"],
              "must_remain_visible": ["0.51"],
-             "content": {"title": "Chance of a shared birthday",
+             "content": {"title": "Chance of a shared birthday", "data_claim": "b.p23",
                          "series": series, "highlight_index": 21,
                          "y_label": "probability",
                          "annotations": [f"23 people: {p23:.1%}"]}},
             {"id": "s03", "script_scene_id": "s03", "duration_s": 13.0,
              "visual_kind": "math_derivation", "claim_ids": ["b.p23"],
              "must_remain_visible": ["0.5073"],
-             "content": {"title": "Count the opposite",
+             "content": {"title": "Count the opposite", "data_claim": "b.p23",
                          "lines": [
                              {"expression": "P(none match) = (365/365)(364/365)...(365-n+1)/365)"},
                              {"expression": "P(match) = 1 - P(none match)"},
@@ -207,7 +230,7 @@ def main() -> None:
             {"id": "s04", "script_scene_id": "s04", "duration_s": 13.0,
              "visual_kind": "diagram", "claim_ids": ["b.pairs", "b.expected"],
              "must_remain_visible": ["253 pairs"],
-             "content": {"title": "Where the pairs come from",
+             "content": {"title": "Where the pairs come from", "data_claim": "b.pairs",
                          "nodes": [
                              {"id": "people", "label": "23 people", "x": 0.15, "y": 0.35},
                              {"id": "pairs", "label": "253 pairs", "x": 0.55, "y": 0.35,
