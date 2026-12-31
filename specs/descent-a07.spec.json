@@ -55,8 +55,8 @@
     {
       "id": "ball",
       "kind": "circle",
-      "r": 16,
-      "fill": "palette.accent",
+      "r": 26,
+      "fill": "palette.ink",
       "x": {
         "keys": [
           {
@@ -109,12 +109,12 @@
           },
           {
             "t": "cue('a07', 'the')",
-            "v": "1796",
+            "v": "1668",
             "occurrence": 2
           },
           {
             "t": "cue('a07', 'loss')",
-            "v": "1924"
+            "v": "1668"
           }
         ]
       },
@@ -122,72 +122,73 @@
         "keys": [
           {
             "t": "cue('a07', 'each')",
-            "v": "940"
+            "v": "1200.0"
           },
           {
             "t": "cue('a07', 'step')",
-            "v": "722.4"
+            "v": "894.0"
           },
           {
             "t": "cue('a07', 'changes')",
-            "v": "581.6"
+            "v": "696.0"
           },
           {
             "t": "cue('a07', 'every')",
-            "v": "492.0"
+            "v": "570.0"
           },
           {
             "t": "cue('a07', 'weight')",
-            "v": "434.4"
+            "v": "489.0"
           },
           {
             "t": "cue('a07', 'a')",
-            "v": "399.2"
+            "v": "439.5"
           },
           {
             "t": "cue('a07', 'little')",
-            "v": "375.5"
+            "v": "406.2"
           },
           {
             "t": "cue('a07', 'in')",
-            "v": "360.2"
+            "v": "384.6"
           },
           {
             "t": "cue('a07', 'the')",
-            "v": "350.6"
+            "v": "371.1"
           },
           {
             "t": "cue('a07', 'direction')",
-            "v": "344.2"
+            "v": "362.1"
           },
           {
             "t": "cue('a07', 'that')",
-            "v": "339.7"
+            "v": "355.8"
           },
           {
             "t": "cue('a07', 'makes')",
-            "v": "337.1"
+            "v": "352.2"
           },
           {
             "t": "cue('a07', 'the')",
-            "v": "337.1",
+            "v": "352.2",
             "occurrence": 2
           },
           {
             "t": "cue('a07', 'loss')",
-            "v": "337.1"
+            "v": "352.2"
           }
         ]
       },
-      "source": "the weight, at each step"
+      "source": "the weight, at each step",
+      "stroke": "palette.accent"
     },
     {
       "id": "trail_{i}",
       "kind": "circle",
       "in": "steps",
       "x": "260 + i * 128",
-      "y": "300 + loss[i] * 640",
-      "r": 7,
+      "y": "300 + loss[i] * 900",
+      "r": 9,
       "fill": "palette.accent",
       "opacity": {
         "keys": [
@@ -207,12 +208,12 @@
       "id": "curve",
       "kind": "polyline",
       "stroke": "palette.dim",
-      "width": 5,
+      "width": 8,
       "fill": "none",
       "source": "the loss along the way",
       "in": "steps",
       "x": "260 + i * 128",
-      "y": "300 + loss[i] * 640"
+      "y": "300 + loss[i] * 900"
     },
     {
       "id": "title",
@@ -242,16 +243,15 @@
   "camera": [
     {
       "t": 0.0,
-      "x": 1150,
-      "y": 620,
-      "zoom": 0.86
+      "x": 964,
+      "y": 776,
+      "zoom": 0.96
     },
     {
-      "t_word": "smaller",
-      "scene": "a07",
-      "x": 1150,
-      "y": 640,
-      "zoom": 0.94
+      "t": "cue('a07', 'loss')",
+      "x": 964,
+      "y": 776,
+      "zoom": 1.0
     }
   ],
   "provenance": {

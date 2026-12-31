@@ -445,6 +445,10 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
       // A property that changes over the act is a transition, not a new object, and a
       // transition is a list of keyframes: a from/to pair is the two-keyframe case.
       const tracks = obj.keys || {{}};
+      // A property is not an attribute: a circle's x is cx, and a keyframed circle that
+      // sets x never moves. This is why a moving ball was invisible - it was drawn at
+      // the origin, off frame, and nothing said so.
+      const ATTR = obj.type === 'circle' ? {{x: 'cx', y: 'cy'}} : {{}};
       for (const key of Object.keys(tracks)) {{
         const track = tracks[key];
         if (!track || track.length < 2) continue;
@@ -463,13 +467,14 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
             }}
           }}
         }}
+        const attr = ATTR[key] || key;
         if (typeof at === 'number') {{
           if (key === 'text') el.textContent = String(Math.round(at));
-          else el.setAttribute(key, at.toFixed(2));
+          else el.setAttribute(attr, at.toFixed(2));
         }} else if (key === 'text') {{
           el.textContent = String(at);
         }} else {{
-          el.setAttribute(key, at);
+          el.setAttribute(attr, at);
         }}
       }}
     }}
