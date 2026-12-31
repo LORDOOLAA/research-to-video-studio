@@ -89,6 +89,9 @@ class EndToEndTests(unittest.TestCase):
                 "story": {"target_minutes": 0.1, "runtime_tolerance_minutes": 1.0},
                 "direction": {"min_scene_s": 0.5},
                 "publish": {"min_chapters": 2, "min_chapter_s": 1},
+                # The mock engine draws a placeholder bar, so the composition gate
+                # would be measuring the placeholder rather than the pipeline.
+                "qa": {"composition": False},
             }))
 
             for stage, payload in (("research", ANALYSIS), ("verify", CLAIMS),

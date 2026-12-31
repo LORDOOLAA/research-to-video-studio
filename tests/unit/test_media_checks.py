@@ -235,3 +235,49 @@ class MotionPacingTests(unittest.TestCase):
             result = media_checks.motion_pacing([clip])
             self.assertEqual(result["status"], "fail", result["detail"])
             self.assertIn("identical frames", result["detail"])
+
+
+@requires_ffmpeg
+class CompositionTests(unittest.TestCase):
+    """A frame with a subject and room around it passes; a caption in a void does not."""
+
+    GROUND = "0xF4F1EA"
+    INK = "0x1B1B19"
+
+    def _clip(self, tmp: Path, name: str, filters: str) -> dict:
+        from r2v.core.media import run
+        path = tmp / f"{name}.mp4"
+        run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i",
+             f"color=c={self.GROUND}:s=1920x1080:r=30:d=1",
+             "-vf", filters, "-c:v", "libx264", "-pix_fmt", "yuv420p", str(path)])
+        return {"scene_id": name, "clip": str(path), "duration_s": 1.0}
+
+    def test_a_composed_frame_passes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bars = ",".join(
+                f"drawbox=x={200 + 180 * i}:y={200 + 120 * (i % 4)}:w=400:h=80"
+                f":color={self.INK}:t=fill"
+                for i in range(9))
+            clip = self._clip(Path(tmp), "composed",
+                              f"drawbox=x=120:y=120:w=1200:h=700:color={self.INK}:t=6,"
+                              f"{bars},drawbox=x=1500:y=850:w=200:h=60:color={self.INK}:t=fill")
+            result = media_checks.composition([clip], "#F4F1EA", samples=3)
+            self.assertEqual(result["status"], "pass", result["detail"])
+
+    def test_a_caption_in_a_void_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            clip = self._clip(Path(tmp), "void",
+                              f"drawbox=x=140:y=180:w=300:h=24:color={self.INK}:t=fill")
+            result = media_checks.composition([clip], "#F4F1EA", samples=3)
+            self.assertEqual(result["status"], "fail", result["detail"])
+            self.assertIn("quadrants", result["detail"])
+
+    def test_ink_that_never_leaves_the_top_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            top = ",".join(
+                f"drawbox=x={150 + 200 * i}:y=100:w=160:h=90:color={self.INK}:t=fill"
+                for i in range(6))
+            clip = self._clip(Path(tmp), "top", top)
+            result = media_checks.composition([clip], "#F4F1EA", samples=3)
+            self.assertEqual(result["status"], "fail", result["detail"])
+            self.assertIn("quadrants", result["detail"])

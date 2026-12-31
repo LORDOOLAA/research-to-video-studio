@@ -31,6 +31,21 @@ is not available here; *none* = nothing blocks it.
 
 ## Phase B — Correctness and stability
 
+- [x] Composition measure (`visual.composition`): ink coverage in an 8–25% band, ink
+      reaching at least three of four quadrants, and a dominant object covering at
+      least 40% of the frame. Fixtures: a composed frame passes, a caption in a void
+      fails on reach, ink confined to the top fails on reach.
+- [ ] Rebuild the SVG layout to that spec: one dominant object with the type
+      annotating it, content spanning 80% of the width, no more than 15% dead space
+      at the bottom, type at 6% of frame height for a headline and 3.5% for body.
+      Measured on the 1080p30 demo, five of six scenes carry ink over 0.4% of the
+      frame in one quadrant, so every scene fails the gate today.
+- [ ] The diagram template needs a real node style: hairline outlines read as
+      scratches and its edges run to space where the labels have not arrived.
+- [ ] The reveal schedule must derive from the scene length at render time: a
+      formula sat at 20% opacity at t=78 of a 90 s scene.
+
+
 - [x] Structural sync fixed at the cause; tolerance is one frame, not a fudge
 - [x] Silent-narration muxing bug (loudnorm on silence produced no file)
 - [x] Frame-quantised padding drift

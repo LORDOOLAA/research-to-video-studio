@@ -449,3 +449,142 @@ def motion_pacing(timeline: list[dict], max_hold_s: float = MAX_HOLD_S,
         f"most static {worst_fraction:.0%} of frames")
     return {**_check("motion.pacing", "fail" if problems else "pass", detail,
                      metric=worst_hold, limit=max_hold_s, unit="s"), "scenes": reports}
+
+
+# -- composition ----------------------------------------------------------
+# Every other check asks whether a frame is correct. None asks whether it is
+# composed. A card with two lines in the top third of a 1080p page passes the
+# ground, the typography, the labels and the motion checks and is still a
+# slideshow: measured on the demo, five of six scenes carried ink over 0.2% to
+# 0.7% of the frame, all of it in the top third.
+#
+# The rule, as the owner set it: one dominant visual object, with the type
+# annotating it. Three numbers say whether that happened.
+INK_BAND = (0.08, 0.25)     # blank below, crowded above
+QUADRANTS_REQUIRED = 3      # ink has to reach three of the four quadrants
+OBJECT_SHARE = 0.40         # the dominant object's share of the frame
+
+
+def _label_objects(mask: list[bool], width: int, height: int, dilate: int = 3) -> list[int]:
+    """Bounding-box areas of the ink clusters, largest first.
+
+    The mask is dilated first so that a chart's separate bars, or the lines of a
+    paragraph, read as one object rather than as many small ones: the question is
+    whether the frame has a subject, not whether one rectangle is large.
+    """
+    grown = [False] * (width * height)
+    for index, on in enumerate(mask):
+        if not on:
+            continue
+        x, y = index % width, index // width
+        for dy in range(-dilate, dilate + 1):
+            ny = y + dy
+            if ny < 0 or ny >= height:
+                continue
+            row = ny * width
+            for dx in range(-dilate, dilate + 1):
+                nx = x + dx
+                if 0 <= nx < width:
+                    grown[row + nx] = True
+    seen = [False] * (width * height)
+    areas: list[int] = []
+    for start, on in enumerate(grown):
+        if not on or seen[start]:
+            continue
+        stack = [start]
+        seen[start] = True
+        minx = maxx = start % width
+        miny = maxy = start // width
+        while stack:
+            index = stack.pop()
+            x, y = index % width, index // width
+            minx, maxx = min(minx, x), max(maxx, x)
+            miny, maxy = min(miny, y), max(maxy, y)
+            for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if 0 <= nx < width and 0 <= ny < height:
+                    nindex = ny * width + nx
+                    if grown[nindex] and not seen[nindex]:
+                        seen[nindex] = True
+                        stack.append(nindex)
+        areas.append((maxx - minx + 1) * (maxy - miny + 1))
+    return sorted(areas, reverse=True)
+
+
+def frame_composition(raw: bytes, width: int, height: int, ground: str,
+                      delta: int = 12, sample_width: int = 240) -> dict:
+    """Coverage, quadrant reach and dominant-object share for one frame."""
+    from ..video.background import _rgb
+
+    wanted = _rgb(ground)
+    step = max(1, width // sample_width)
+    sw, sh = width // step, height // step
+    mask = [False] * (sw * sh)
+    ink = 0
+    quadrants = [0, 0, 0, 0]
+    for y in range(sh):
+        for x in range(sw):
+            index = ((y * step) * width + (x * step)) * 3
+            if index + 2 >= len(raw):
+                continue
+            if (abs(raw[index] - wanted[0]) > delta or abs(raw[index + 1] - wanted[1]) > delta
+                    or abs(raw[index + 2] - wanted[2]) > delta):
+                mask[y * sw + x] = True
+                ink += 1
+                quadrants[(1 if x >= sw / 2 else 0) + (2 if y >= sh / 2 else 0)] += 1
+    areas = _label_objects(mask, sw, sh)
+    frame_area = sw * sh
+    quadrant_area = frame_area / 4
+    return {"coverage": ink / frame_area,
+            "quadrants": sum(1 for count in quadrants if count / quadrant_area >= 0.005),
+            "object_share": (areas[0] / frame_area) if areas else 0.0}
+
+
+def ink_profile(clip: str, ground: str, samples: int = 9) -> dict:
+    """The three composition numbers, sampled through the clip."""
+    import subprocess
+
+    info = probe_video(clip)
+    width, height = int(info["width"]), int(info["height"])
+    duration = float(info.get("duration_s") or 0.0)
+    frame_bytes = width * height * 3
+    rows = []
+    for index in range(samples):
+        when = duration * (index + 0.5) / samples
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{when:.3f}", "-i", clip,
+                              "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                             capture_output=True).stdout
+        if len(raw) >= frame_bytes:
+            rows.append(frame_composition(raw, width, height, ground))
+    if not rows:
+        return {"samples": 0, "coverage": 0.0, "quadrants": 0, "object_share": 0.0}
+    median = lambda key: sorted(row[key] for row in rows)[len(rows) // 2]  # noqa: E731
+    return {"samples": len(rows), "coverage": median("coverage"),
+            "quadrants": int(median("quadrants")), "object_share": median("object_share"),
+            "peak_coverage": max(row["coverage"] for row in rows)}
+
+
+def composition(timeline: list[dict], ground: str, samples: int = 9) -> dict:
+    """Fail a scene that has no subject, no reach, or no room to breathe."""
+    problems, reports = [], []
+    low, high = INK_BAND
+    for entry in timeline:
+        profile = ink_profile(entry["clip"], ground, samples=samples)
+        reports.append({"scene_id": entry["scene_id"],
+                        **{key: (round(value, 4) if isinstance(value, float) else value)
+                           for key, value in profile.items()}})
+        if profile["coverage"] < low:
+            problems.append(f"{entry['scene_id']}: {profile['coverage']:.1%} of the frame carries "
+                            f"ink (band {low:.0%}-{high:.0%})")
+        elif profile["coverage"] > high:
+            problems.append(f"{entry['scene_id']}: {profile['coverage']:.1%} of the frame is "
+                            f"covered (band {low:.0%}-{high:.0%})")
+        if profile["quadrants"] < QUADRANTS_REQUIRED:
+            problems.append(f"{entry['scene_id']}: ink reaches {profile['quadrants']} of 4 "
+                            f"quadrants (needs {QUADRANTS_REQUIRED})")
+        if profile["object_share"] < OBJECT_SHARE:
+            problems.append(f"{entry['scene_id']}: the largest object covers "
+                            f"{profile['object_share']:.0%} of the frame (needs {OBJECT_SHARE:.0%})")
+    detail = "; ".join(problems) or f"{len(reports)} clips have a subject and room around it"
+    worst = min((report["coverage"] for report in reports), default=0.0)
+    return {**_check("visual.composition", "fail" if problems else "pass", detail,
+                     metric=round(worst, 4), limit=low, unit="ink share"), "scenes": reports}

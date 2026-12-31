@@ -56,6 +56,13 @@ def run_checks(context: dict) -> dict:
         media_checks.chapters(context.get("publish"), float(context.get("master_duration", 0.0))),
         media_checks.motion_quality(timeline),
         media_checks.motion_pacing(timeline),
+        # Composition is a gate on real engines. The mock engine draws a placeholder
+        # bar by design, so a channel that renders only mock clips can turn it off
+        # explicitly rather than have the gate pretend the placeholder is composed.
+        media_checks.composition(timeline, config.identity["ground"])
+        if config.get("qa.composition", True) else
+        {"id": "visual.composition", "status": "skip",
+         "detail": "qa.composition is off for this channel"},
     ] + check_module.sync(structural, acoustic, max_offset, fps)
 
     failures = [f"{item['id']}: {item['detail']}" for item in results if item["status"] == "fail"]
