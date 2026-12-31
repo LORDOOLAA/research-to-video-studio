@@ -10,12 +10,19 @@ from __future__ import annotations
 
 import pathlib
 import shutil
+import subprocess
 import unittest
 
 from r2v.adapters.act import ActError, build_act_page, source_hash
 from r2v.core.config import DEFAULTS
 
 CAPTURE = pathlib.Path(__file__).resolve().parents[2] / "tools" / "capture_frames.mjs"
+
+
+def _png_size(path) -> tuple[int, int]:
+    """Width and height out of the PNG header, so decoding needs no image library."""
+    header = pathlib.Path(path).read_bytes()[:24]
+    return int.from_bytes(header[16:20], "big"), int.from_bytes(header[20:24], "big")
 
 
 def _obj(**kw):
@@ -60,9 +67,10 @@ class KeyedGeometryRenderTests(unittest.TestCase):
     def setUp(self):
         if not shutil.which("node") or not CAPTURE.exists():
             self.skipTest("the capture driver needs node")
+        if not shutil.which("ffmpeg"):
+            self.skipTest("reading the frame back needs ffmpeg")
 
     def _frames(self, objects, size=(240, 140)):
-        import json
         import tempfile
 
         from r2v.adapters.capture import capture_page
@@ -75,21 +83,28 @@ class KeyedGeometryRenderTests(unittest.TestCase):
             capture_page(work / "act.html", work / name, frames=1, fps=30,
                          width=size[0], height=size[1], alpha=False, seek=True,
                          start=frame, ground="#000000")
-            out[name] = json.loads(json.dumps(str(work / name / f"frame_{frame:05d}.png")))
+            out[name] = work / name / f"frame_{frame:05d}.png"
         return out
 
     def _box(self, path, colour=(200, 118, 30), delta=24):
-        from PIL import Image  # noqa: PLC0415  (only these tests need it)
+        """The bounding box of one colour, read from raw pixels.
 
-        image = Image.open(path).convert("RGB")
-        width, height = image.size
-        pixels = image.load()
+        ffmpeg is a declared dependency of this project and Pillow is not, so the frame
+        is decoded the way the rest of the pipeline decodes it. A test that needs a
+        library the project does not declare passes on the machine that has it and fails
+        in CI, which is a check that reads as coverage and is not.
+        """
+        width, height = _png_size(path)
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-f", "rawvideo",
+                              "-pix_fmt", "rgb24", "-"], capture_output=True, check=True).stdout
         xs, ys = [], []
         for y in range(height):
+            row = y * width * 3
             for x in range(width):
-                r, g, b = pixels[x, y]
-                if abs(r - colour[0]) <= delta and abs(g - colour[1]) <= delta \
-                        and abs(b - colour[2]) <= delta:
+                index = row + x * 3
+                if abs(raw[index] - colour[0]) <= delta \
+                        and abs(raw[index + 1] - colour[1]) <= delta \
+                        and abs(raw[index + 2] - colour[2]) <= delta:
                     xs.append(x)
                     ys.append(y)
         if not xs:
