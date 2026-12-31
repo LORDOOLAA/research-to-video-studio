@@ -65,11 +65,27 @@ set in:
 - **Cue** is the only function a binding may call besides arithmetic: `cue('a02',
   'move')` is the moment the word is spoken, corrected for the fade.
 
+## What it cost
+
+The estimate before the port was three to five days. The port took one sitting. The
+reason is worth recording for anyone deciding whether to build a spec for something
+else: **collections and bindings are the load-bearing part, and everything after them
+is smaller.** Repetition over data and expressions over names removed nearly all of the
+arithmetic; stagger, layout, provenance and the behaviours are each an afternoon on top
+of that. Pay for the collection vocabulary once and the rest is detail.
+
 ## Status
 
 `learning-world.spec.json` expands to the reference act: 177 objects, the same ids, the
 same positions, the same 19.8333 s. One systematic difference remains, in when a group
 arrives: the spec spreads a stagger across the whole window, the hand-written builder
 stopped one step short, so the last climbing column arrives up to 0.6 s earlier in the
-old act. The spec's convention is the one to keep; the reference act is regenerated
-from it.
+old act. The spec's convention is the one to keep; the reference act is regenerated from it by
+`examples/learning-world/build_from_spec.py`, and `build_act.py` stays next door as the
+hand-built implementation to diff against.
+
+**Frame comparison against the hand-built render** (1920x1080, 595 frames, the same
+narration): **472 of 595 frames agree within 1/255 mean difference.** The first frame
+that differs is 12.70 s and the last is 17.57 s - the climb window, and nowhere else -
+with a worst mean difference of 3.40/255 (1.3%) at 16.40 s. That is the stagger defect
+and nothing else: the pictures agree everywhere the defect does not reach.

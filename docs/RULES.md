@@ -55,3 +55,14 @@ the cells it rides on, the frame where the top of the lit region starts climbing
 against the frame the cue resolves to. The last of those is already written: it is how
 the learning act's cue numbers were measured, and it belongs in the suite rather than
 in a session.
+
+## The technique that found two defects today
+
+When the same thing is expressed twice - once as a loop in a builder and once as a
+declaration - **the differences between the two are bugs in one or the other.** It found
+the counter that stepped every second column, and it found a stagger divided by columns
+instead of columns-minus-one, which made the last climbing column arrive 0.6 s early.
+
+The technique only works while both expressions exist, so at least one hand-built act
+stays alive permanently as a reference implementation for exactly this reason. Deleting
+the hand-written version after the port would delete the technique with it.
