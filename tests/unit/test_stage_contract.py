@@ -36,7 +36,8 @@ class SubmitGateTests(unittest.TestCase):
         with TempProject() as tmp:
             analysis = {"paper_id": "p", "summary": "s", "limitations": ["l"],
                         "sections": [{"heading": "h", "summary": "x"}],
-                        "reproductions": [{"id": "r1", "what": "w", "status": "attempted"}]}
+                        "reproductions": [{"id": "r1", "what": "w", "status": "attempted",
+                                           "code": "count.py", "command": "python3 count.py", "environment": "python 3.13", "output": "365", "deterministic": True}]}
             path = tmp.root / "analysis.json"
             path.write_text(json.dumps(analysis))
             submit(tmp.project, tmp.store, "research", path)

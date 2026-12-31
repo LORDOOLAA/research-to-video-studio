@@ -24,6 +24,41 @@ PROVENANCE = ["established", "authors_claim", "reproduced", "original_experiment
 NEEDS_ARTIFACT = {"reproduced": {"reproduced"}, "original_experiment": {"attempted", "reproduced"}}
 
 
+# A reproduction record is a claim that someone ran something. A status field is
+# not evidence of that, so a record that says "reproduced" must carry what was
+# run, where, and what came out. This is what the independent audit walked
+# through: {"status": "reproduced"} alone was enough to pass a fabricated video.
+REPRODUCTION_REQUIRED = {
+    "reproduced": ("code", "command", "environment", "output"),
+    "attempted": ("code", "command", "environment"),
+    "failed": ("code", "command", "environment"),
+}
+# A stochastic result needs its seed; a deterministic one may say so instead.
+SEED_FIELD = "seed"
+DETERMINISTIC_FIELD = "deterministic"
+
+
+def check_reproduction(record: dict) -> list[str]:
+    """Everything wrong with one reproduction record, as sentences."""
+    rid = record.get("id", "?")
+    status = record.get("status", "not_attempted")
+    problems = []
+    for field in REPRODUCTION_REQUIRED.get(status, ()):
+        value = record.get(field)
+        if not (isinstance(value, str) and value.strip()) and not isinstance(value, dict):
+            problems.append(
+                f"reproduction {rid!r} is {status!r} but has no {field}: a status field is not "
+                f"evidence that anything ran"
+            )
+    if status in REPRODUCTION_REQUIRED and not (
+            str(record.get(SEED_FIELD, "")).strip() or record.get(DETERMINISTIC_FIELD) is True):
+        problems.append(
+            f"reproduction {rid!r} is {status!r} but records neither a seed nor "
+            f'"deterministic": true'
+        )
+    return problems
+
+
 def verify(ledger: dict, analysis: dict | None = None) -> list[str]:
     problems: list[str] = []
     claims = ledger.get("claims") or []
@@ -32,7 +67,10 @@ def verify(ledger: dict, analysis: dict | None = None) -> list[str]:
 
     reproductions = {}
     for item in (analysis or {}).get("reproductions", []):
-        reproductions[item["id"]] = item.get("status", "not_attempted")
+        reproductions[item.get("id")] = item.get("status", "not_attempted")
+        # Checked whether or not a claim points at it: an unclaimed record of work
+        # that never happened is still a false statement in the artifact.
+        problems.extend(check_reproduction(item))
 
     seen: set[str] = set()
     for claim in claims:

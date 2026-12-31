@@ -120,7 +120,8 @@ class ClaimsTests(unittest.TestCase):
         ledger = {"claims": [{"id": "c1", "statement": "s", "provenance": "reproduced",
                               "source_locator": "table 1", "value": 1,
                               "reproduction_id": "r1"}]}
-        analysis = {"reproductions": [{"id": "r1", "what": "w", "status": "attempted"}]}
+        analysis = {"reproductions": [{"id": "r1", "what": "w", "status": "attempted",
+                                       "code": "count.py", "command": "python3 count.py", "environment": "python 3.13", "output": "365", "deterministic": True}]}
         problems = verify(ledger, analysis)
         self.assertTrue(any("does not support" in p for p in problems))
         analysis["reproductions"][0]["status"] = "reproduced"
@@ -226,3 +227,35 @@ class SelectorTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReproductionRecordTests(unittest.TestCase):
+    """A status field is not evidence that anything ran."""
+
+    def _ledger(self) -> dict:
+        return {"claims": [{"id": "c.one", "provenance": "reproduced", "value": "0.5073",
+                            "source_locator": "Table 2", "reproduction_id": "r.one"}]}
+
+    def test_a_bare_status_is_refused(self):
+        analysis = {"reproductions": [{"id": "r.one", "what": "the simulation",
+                                       "status": "reproduced"}]}
+        problems = verify(self._ledger(), analysis)
+        joined = " ".join(problems)
+        self.assertIn("no code", joined)
+        self.assertIn("no command", joined)
+        self.assertIn("no environment", joined)
+        self.assertIn("no output", joined)
+        self.assertIn("neither a seed", joined)
+
+    def test_a_complete_record_passes(self):
+        analysis = {"reproductions": [{
+            "id": "r.one", "what": "the simulation", "status": "reproduced",
+            "code": "simulate.py", "command": "python3 simulate.py --n 100000",
+            "environment": "python 3.13, numpy 2.1", "output": "0.5073",
+            "deterministic": True}]}
+        self.assertEqual(verify(self._ledger(), analysis), [])
+
+    def test_an_unused_record_is_checked_too(self):
+        analysis = {"reproductions": [{"id": "r.other", "what": "x", "status": "attempted"}]}
+        problems = verify({"claims": []}, analysis)
+        self.assertTrue(any("r.other" in problem for problem in problems))

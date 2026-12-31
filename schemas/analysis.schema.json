@@ -3,45 +3,137 @@
   "title": "analysis",
   "description": "Deep reading of one paper: what it claims, how it was tested, and what it does not show.",
   "type": "object",
-  "required": ["paper_id", "summary", "sections", "limitations"],
+  "required": [
+    "paper_id",
+    "summary",
+    "sections",
+    "limitations"
+  ],
   "additionalProperties": false,
   "properties": {
-    "paper_id": {"type": "string"},
-    "summary": {"type": "string", "minLength": 1},
+    "paper_id": {
+      "type": "string"
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1
+    },
     "sections": {
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["heading", "summary"],
+        "required": [
+          "heading",
+          "summary"
+        ],
         "additionalProperties": false,
         "properties": {
-          "heading": {"type": "string"},
-          "summary": {"type": "string"},
-          "key_points": {"type": "array", "items": {"type": "string"}},
-          "source_locator": {"type": "string"}
+          "heading": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "key_points": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source_locator": {
+            "type": "string"
+          }
         }
       }
     },
-    "method": {"type": "string"},
-    "results": {"type": "string"},
-    "limitations": {"type": "array", "items": {"type": "string"}},
-    "assumptions": {"type": "array", "items": {"type": "string"}},
-    "open_questions": {"type": "array", "items": {"type": "string"}},
+    "method": {
+      "type": "string"
+    },
+    "results": {
+      "type": "string"
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "assumptions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "open_questions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
     "reproductions": {
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["id", "what", "status"],
+        "required": [
+          "id",
+          "what",
+          "status"
+        ],
         "additionalProperties": false,
         "properties": {
-          "id": {"type": "string"},
-          "what": {"type": "string"},
-          "status": {"type": "string", "enum": ["not_attempted", "attempted", "reproduced", "failed"]},
-          "artifact": {"type": "string"},
-          "notes": {"type": "string"}
+          "id": {
+            "type": "string"
+          },
+          "what": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "not_attempted",
+              "attempted",
+              "reproduced",
+              "failed"
+            ]
+          },
+          "artifact": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "description": "The file or snippet that was run."
+          },
+          "command": {
+            "type": "string",
+            "description": "The exact command, so it can be run again."
+          },
+          "environment": {
+            "type": "string",
+            "description": "Interpreter, library versions, OS."
+          },
+          "seed": {
+            "type": "string",
+            "description": "The seed, for a stochastic result."
+          },
+          "deterministic": {
+            "type": "boolean",
+            "description": "True when there is no seed because there is no randomness."
+          },
+          "output": {
+            "type": "string",
+            "description": "What the run produced: the value, or its hash."
+          }
         }
       }
     },
-    "sources": {"type": "array", "items": {"type": "string"}}
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
   }
 }

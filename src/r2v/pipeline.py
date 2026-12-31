@@ -196,6 +196,9 @@ def cross_checks(stage_name: str, data: dict, store: ArtifactStore) -> list[str]
 
     problems: list[str] = []
     if stage_name == "research":
+        from .modules.research.claims import check_reproduction
+        for record in data.get("reproductions", []) or []:
+            problems.extend(check_reproduction(record))
         if not data.get("sections"):
             problems.append("an analysis with no sections has not read the paper")
         if not data.get("limitations"):

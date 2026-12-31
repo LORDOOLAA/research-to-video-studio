@@ -34,7 +34,12 @@ ANALYSIS = {
     "sections": [{"heading": "Results", "summary": "Numbers were counted."}],
     "limitations": ["small sample"],
     "reproductions": [{"id": "r1", "what": "count them", "status": "reproduced",
-                       "artifact": "tests/e2e/test_end_to_end.py"}],
+                       "artifact": "tests/e2e/test_end_to_end.py",
+                       "code": "tests/e2e/test_end_to_end.py",
+                       "command": "python3 -m unittest tests.e2e.test_end_to_end",
+                       "environment": "python 3.13, ffmpeg 6.1.1",
+                       "output": "the count asserted in the fixture",
+                       "deterministic": True}],
 }
 SCRIPT = {
     "title": "A small end-to-end episode",
