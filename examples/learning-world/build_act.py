@@ -58,21 +58,25 @@ def build() -> dict:
     tops = []
     for col in range(COLS):
         x = GRID_X + col * (CELL + GAP) + CELL / 2
-        y = GRID_BOTTOM - heights[col] * (CELL + GAP)
+        # the traced edge rides just above the cells it summarises, in ink rather
+        # than accent: a red line on a red table is not a trajectory, it is a seam
+        y = GRID_BOTTOM - heights[col] * (CELL + GAP) - 12
         tops.append((x, y))
         when = FILL_FROM + (col / (COLS - 1)) * (FILL_TO - FILL_FROM)
         source = f"frontier point {col}"
         objects.append({"id": f"fp_{col}", "type": "circle", "x": round(x, 1), "y": round(y, 1),
                         "r": 9, "fill": INK, "born": round(when, 2),
-                        # the resolve: the dots of the frontier grow into the curve's dots
-                        "from_r": 9, "to_r": 15, "from_at": RESOLVE_AT, "to_at": RESOLVE_AT + 3.0,
+                        # the resolve: the frontier's samples grow into the curve's dots
+                        "from_r": 9, "to_r": 19, "from_at": RESOLVE_AT, "to_at": RESOLVE_AT + 4.0,
                         "source": source, "source_sha256": source_hash(source)})
         if col:
             source = f"frontier segment {col}"
             objects.append({"id": f"fs_{col}", "type": "line",
                             "x1": round(tops[col - 1][0], 1), "y1": round(tops[col - 1][1], 1),
-                            "x2": round(x, 1), "y2": round(y, 1), "stroke": ACCENT,
-                            "width": 4, "opacity": 0.85, "born": round(when, 2),
+                            "x2": round(x, 1), "y2": round(y, 1), "stroke": INK,
+                            "width": 5, "opacity": 0.9, "born": round(when, 2),
+                            "from_width": 5, "to_width": 9,
+                            "from_at": RESOLVE_AT, "to_at": RESOLVE_AT + 4.0,
                             "source": source, "source_sha256": source_hash(source)})
 
     # the count, in screen space: one label per bucket, and the last one lives to the end.

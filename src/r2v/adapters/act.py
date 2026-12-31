@@ -289,7 +289,7 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
       const backing = document.getElementById(obj.id + '__backing');
       if (backing) backing.setAttribute('opacity', p.toFixed(3));
       // A property that changes over the act is a transition, not a new object.
-      for (const key of ['x', 'y', 'r', 'text', 'fill']) {{
+      for (const key of ['x', 'y', 'r', 'text', 'fill', 'stroke-width']) {{
         const from = obj['from_' + key], to = obj['to_' + key];
         if (from === undefined || to === undefined) continue;
         const span = Math.max(1e-6, (obj.to_at ?? DURATION) - (obj.from_at ?? born));
