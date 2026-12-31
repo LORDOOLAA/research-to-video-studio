@@ -41,6 +41,7 @@ def run_checks(context: dict) -> dict:
                                  float(config.get("qa.background_share", 0.97)),
                                  int(config.get("qa.background_delta", 4))),
         check_module.claim_traceability(script, ledger),
+        check_module.number_binding(script, (scenes or {}).get("scenes") or [], ledger),
         check_module.ledger_integrity(ledger, analysis),
         check_module.visible_labels(scenes, facts),
         check_module.typography(scenes, int(config.get("direction.min_font_px", 24))),

@@ -130,3 +130,113 @@ def by_provenance(ledger: dict) -> dict[str, int]:
         key = claim.get("provenance", "unknown")
         counts[key] = counts.get(key, 0) + 1
     return counts
+
+
+# -- numbers ---------------------------------------------------------------
+# The fabrication the independent audit built passed every check because nothing
+# compared the words in the video to the ledger. This does that for the numbers it
+# can read unambiguously: digits. A number spelled out ("twenty three") is not
+# parsed yet, which is a known limit of this check rather than a reason to trust
+# the sentences that use words instead.
+import re  # noqa: E402 - kept next to the check that uses it
+
+NUMBER_RE = re.compile(r"(?<![\w.])(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?")
+PERCENT = re.compile(r"\s*(%|percent|per cent)", re.IGNORECASE)
+
+
+def _canonical(value: str) -> str:
+    text = str(value).strip().replace(",", "")
+    try:
+        number = float(text)
+    except ValueError:
+        return text.lower()
+    return f"{number:.10g}"
+
+
+def _accepted_numbers(claim: dict) -> set[str]:
+    """Every form a claim's value may legitimately appear in, including percent."""
+    out: set[str] = set()
+    raw = claim.get("value")
+    if raw is None:
+        return out
+    for candidate in (raw, *re.findall(r"-?\d+(?:\.\d+)?", str(raw))):
+        out.add(_canonical(candidate))
+        try:
+            number = float(str(candidate).replace(",", ""))
+        except ValueError:
+            continue
+        # A ledger value of 0.5073 is spoken as 50.73%, and the reverse, so both
+        # directions are accepted. The point is the number, not its notation.
+        out.add(_canonical(str(number * 100)))
+        out.add(_canonical(str(number / 100)))
+    return out
+
+
+def spoken_numbers(text: str) -> list[str]:
+    """The numbers in a sentence, canonicalised, with the percent form kept apart."""
+    found = []
+    for match in NUMBER_RE.finditer(str(text or "")):
+        literal = match.group(0)
+        percent = PERCENT.match(str(text or "")[match.end():])
+        found.append({"text": literal + (percent.group(1) if percent else ""),
+                      "number": _canonical(literal)})
+    return found
+
+
+def number_binding(scenes: list[dict], ledger: dict, storyboard: list[dict] | None = None) -> dict:
+    """Which spoken or visible numbers no cited claim can account for."""
+    claims = {claim["id"]: claim for claim in ledger.get("claims", [])}
+    on_screen = {}
+    for scene in storyboard or []:
+        content = (scene.get("visual") or {}).get("content") or {}
+        on_screen[scene.get("id")] = " ".join(str(value) for value in _walk(content))
+    unbound, checked = [], 0
+    for scene in scenes:
+        cited = [claims[cid] for cid in scene.get("claim_ids") or [] if cid in claims]
+        accepted: set[str] = set()
+        for claim in cited:
+            accepted |= _accepted_numbers(claim)
+        text = " ".join([str(scene.get("narration", "")), on_screen.get(scene.get("id"), "")])
+        for found in spoken_numbers(text):
+            checked += 1
+            if found["number"] not in accepted:
+                unbound.append(f"{scene.get('id', '?')}: {found['text']!r} appears in the "
+                               f"{'picture' if found['text'] in on_screen.get(scene.get('id'), '') else 'narration'} "
+                               f"but no claim it cites carries that value")
+    return {"checked": checked, "unbound": unbound,
+            "claims": len(claims), "scenes": len(scenes)}
+
+
+# Keys whose numbers are layout, not data: a node at x 0.3 is not a claim.
+LAYOUT_KEYS = {"x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r", "width", "height",
+               "w", "h", "size", "px", "opacity", "scale", "rotation", "stroke",
+               "stroke_width", "font_size", "order", "index", "id", "duration_s"}
+
+
+def _walk(value, key: str = ""):
+    if isinstance(value, dict):
+        for name, item in value.items():
+            yield from _walk(item, name)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _walk(item, key)
+    elif isinstance(value, (str, int, float)) and key not in LAYOUT_KEYS:
+        yield value
+
+
+def bind_script(script: dict, visuals: list[dict], ledger: dict) -> dict:
+    """Join narration to picture by scene id, then bind their numbers to claims.
+
+    ``visuals`` may be storyboard scenes (which name their script scene) or built
+    scenes (which share the id). Either way the claims cited are the script's.
+    """
+    script_scenes = script.get("scenes") or []
+    by_id = {scene.get("id"): scene for scene in script_scenes}
+    joined = []
+    for visual in visuals or script_scenes:
+        script_id = visual.get("script_scene_id") or visual.get("id")
+        source = by_id.get(script_id, {})
+        joined.append({"id": script_id,
+                       "claim_ids": source.get("claim_ids") or visual.get("claim_ids") or [],
+                       "narration": source.get("narration", "")})
+    return number_binding(joined, ledger, visuals or [])

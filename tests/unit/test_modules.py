@@ -10,7 +10,7 @@ from r2v.modules.curriculum import graph as curriculum
 from r2v.modules.direction.selector import Selector
 from r2v.modules.discovery.pipeline import discover, normalise_title
 from r2v.modules.evaluation import AXES, evaluate
-from r2v.modules.research.claims import traceability, verify
+from r2v.modules.research.claims import number_binding, traceability, verify
 from r2v.modules.story.script import check_script, check_storyboard, estimate_seconds
 
 
@@ -259,3 +259,33 @@ class ReproductionRecordTests(unittest.TestCase):
         analysis = {"reproductions": [{"id": "r.other", "what": "x", "status": "attempted"}]}
         problems = verify({"claims": []}, analysis)
         self.assertTrue(any("r.other" in problem for problem in problems))
+
+
+class NumberBindingTests(unittest.TestCase):
+    """A number in the words or the picture has to come from a cited claim."""
+
+    def _ledger(self) -> dict:
+        return {"claims": [{"id": "c.one", "value": "0.5073", "statement": "about half"}]}
+
+    def test_the_fabricated_sentence_is_refused(self):
+        script = {"scenes": [{"id": "s1", "claim_ids": ["c.one"],
+                              "narration": "It cures insomnia in 99% of cases."}]}
+        report = number_binding(script["scenes"], self._ledger())
+        self.assertEqual(len(report["unbound"]), 1)
+        self.assertIn("99%", report["unbound"][0])
+
+    def test_the_same_number_in_percent_form_is_bound(self):
+        script = {"scenes": [{"id": "s1", "claim_ids": ["c.one"],
+                              "narration": "The answer is 50.73%."}]}
+        self.assertEqual(number_binding(script["scenes"], self._ledger())["unbound"], [])
+
+    def test_a_number_in_the_picture_is_bound_too(self):
+        script = {"scenes": [{"id": "s1", "claim_ids": ["c.one"], "narration": "Look."}]}
+        storyboard = [{"id": "s1", "visual": {"content": {"title": "a chart",
+                                                          "series": {"values": [99]}}}}]
+        report = number_binding(script["scenes"], self._ledger(), storyboard)
+        self.assertEqual(len(report["unbound"]), 1)
+
+    def test_a_scene_citing_nothing_cannot_carry_a_number(self):
+        script = {"scenes": [{"id": "s1", "claim_ids": [], "narration": "There are 23 people."}]}
+        self.assertEqual(len(number_binding(script["scenes"], self._ledger())["unbound"]), 1)

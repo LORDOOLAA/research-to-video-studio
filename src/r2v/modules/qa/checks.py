@@ -112,6 +112,19 @@ def backgrounds(timeline: list[dict], ground: str, share: float, delta: int) -> 
                   metric=len(failures), limit=0, unit="clips")
 
 
+def number_binding(script: dict, visuals: list[dict], ledger: dict) -> dict:
+    """Every number in the words or the picture must come from a claim that is cited."""
+    from ..research.claims import bind_script
+    report = bind_script(script, visuals, ledger)
+    problems = report["unbound"]
+    detail = "; ".join(problems) if problems else (
+        f"{report['checked']} spoken or visible numbers, all from cited claims"
+        if report["checked"] else
+        "no digits in the words or the picture (spelled-out numbers are not parsed)")
+    return _check("science.numbers", "fail" if problems else "pass", detail,
+                  metric=len(problems), limit=0, unit="numbers")
+
+
 def claim_traceability(script: dict, ledger: dict) -> dict:
     from ..research.claims import traceability
     report = traceability(script.get("scenes", []), ledger)

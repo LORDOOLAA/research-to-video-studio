@@ -61,7 +61,9 @@ STORYBOARD = {
          "content": {"title": "first idea", "lines": ["a line"]}},
         {"id": "s02", "script_scene_id": "s02", "duration_s": 1.5,
          "visual_kind": "statistical_chart", "claim_ids": ["c.two"],
-         "content": {"title": "a chart", "series": {"labels": ["a", "b"], "values": [1, 2]}}},
+         # The chart's numbers now have to come from the ledger, so this one draws
+         # the claim's own value rather than two arbitrary bars.
+         "content": {"title": "a chart", "series": {"labels": ["ratio"], "values": [0.5]}}},
         {"id": "s03", "script_scene_id": "s03", "duration_s": 1.5, "visual_kind": "diagram",
          "claim_ids": [], "content": {"title": "a diagram",
                                       "nodes": [{"id": "n1", "label": "one", "x": 0.3, "y": 0.5},

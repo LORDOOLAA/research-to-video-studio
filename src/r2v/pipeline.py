@@ -206,6 +206,14 @@ def cross_checks(stage_name: str, data: dict, store: ArtifactStore) -> list[str]
     elif stage_name == "verify":
         analysis = store.read("analysis") if store.exists("analysis") else None
         problems += verify_claims(data, analysis)
+    elif stage_name == "storyboard":
+        # The numbers in the picture and in the narration have to come from the
+        # ledger, checked here so a fabricated sentence cannot reach a render.
+        from .modules.research.claims import bind_script
+        script = store.read("script") if store.exists("script") else {"scenes": []}
+        ledger = store.read("claims") if store.exists("claims") else {"claims": []}
+        report = bind_script(script, data.get("scenes") or [], ledger)
+        problems += report["unbound"]
     elif stage_name == "story":
         ledger = store.read("claims") if store.exists("claims") else None
         problems += check_script(data, ledger)
