@@ -197,12 +197,43 @@ def contrast_ratio(one: str, other: str) -> float:
     return (lighter + 0.05) / (darker + 0.05)
 
 
-def _mark_samples(obj: dict) -> list[tuple[float, float]]:
+def _num(value, default: float = 0.0) -> float:
+    """A declared value as a number. An anchored property has none until the frame is drawn,
+    so the element is built at the default and the resolver writes the real one."""
+    if isinstance(value, dict):
+        return default
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _static_number(by_id: dict, value, default: float = 0.0) -> float:
+    """A number for a build-time check, following an anchor to the value it names.
+
+    An anchored endpoint has no position of its own, but the object it points at has a
+    declared one, and that is enough to ask where the mark sits for a tone check.
+    """
+    seen = set()
+    while isinstance(value, dict) and value.get("anchor"):
+        name = value.get("anchor")
+        if name in seen or name not in by_id:
+            return default
+        seen.add(name)
+        value = by_id[name].get(value.get("field"), default)
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _mark_samples(obj: dict, by_id: dict | None = None) -> list[tuple[float, float]]:
+    by_id = by_id or {}
     if obj.get("type") == "circle":
-        return [(float(obj.get("x", 0)), float(obj.get("y", 0)))]
+        return [(_static_number(by_id, obj.get("x")), _static_number(by_id, obj.get("y")))]
     if obj.get("type") == "line":
-        x1, y1 = float(obj.get("x1", 0)), float(obj.get("y1", 0))
-        x2, y2 = float(obj.get("x2", 0)), float(obj.get("y2", 0))
+        x1, y1 = _static_number(by_id, obj.get("x1")), _static_number(by_id, obj.get("y1"))
+        x2, y2 = _static_number(by_id, obj.get("x2")), _static_number(by_id, obj.get("y2"))
         steps = 12
         return [(x1 + (x2 - x1) * i / steps, y1 + (y2 - y1) * i / steps) for i in range(steps + 1)]
     return []
@@ -227,7 +258,7 @@ def mark_contrast(act: dict, min_ratio: float = 3.0, edge: float = 3.0) -> list[
         tone = mark.get("stroke") if mark.get("type") == "line" else mark.get("fill")
         if not tone:
             continue
-        samples = _mark_samples(mark)
+        samples = _mark_samples(mark, {obj.get("id"): obj for obj in act.get("objects", [])})
         worst = None
         for body in bodies:
             fill = body.get("fill")
@@ -401,14 +432,14 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
                       if obj.get("stroke") else "")
             fill = obj.get("fill", "none" if obj.get("stroke") else ink)
             parts.append(
-                f'<circle id="{oid}" cx="{float(obj.get("x", 0)):.1f}" '
-                f'cy="{float(obj.get("y", 0)):.1f}" r="{float(obj.get("r", 6)):.1f}" '
+                f'<circle id="{oid}" cx="{_num(obj.get("x")):.1f}" '
+                f'cy="{_num(obj.get("y")):.1f}" r="{_num(obj.get("r"), 6):.1f}" '
                 f'fill="{fill}"{stroke} opacity="0"/>')
         elif kind == "line":
             parts.append(
-                f'<line id="{oid}" x1="{float(obj.get("x1", 0)):.1f}" '
-                f'y1="{float(obj.get("y1", 0)):.1f}" x2="{float(obj.get("x2", 0)):.1f}" '
-                f'y2="{float(obj.get("y2", 0)):.1f}" stroke="{obj.get("stroke", accent)}" '
+                f'<line id="{oid}" x1="{_num(obj.get("x1")):.1f}" '
+                f'y1="{_num(obj.get("y1")):.1f}" x2="{_num(obj.get("x2")):.1f}" '
+                f'y2="{_num(obj.get("y2")):.1f}" stroke="{obj.get("stroke", accent)}" '
                 f'stroke-width="{float(obj.get("width", 2)):.1f}" '
                 f'stroke-opacity="{float(obj.get("opacity", 0.35)):.2f}" opacity="0"/>')
         elif kind == "polyline":
@@ -466,6 +497,8 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
 <script>
   const WIDTH = {width}, HEIGHT = {height}, DURATION = {duration};
   const OBJECTS = {schedule};
+  const OBJECTS_BY_ID = {{}};
+  for (const obj of OBJECTS) OBJECTS_BY_ID[obj.id] = obj;
   const CAMERA = {camera};
   const SCENES = {scenes};
   const RAMP = {FADE_S};
@@ -582,6 +615,24 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
     return [WIDTH / 2 + rx * k, HEIGHT / 2 + sy * k, k];
   }}
 
+  // An anchor is a property that resolves to another object's value at this instant:
+  // "the point of node k". It resolves through the target's own track, so an edge follows
+  // a node that moves, and a chain resolves until it reaches something that holds a value.
+  function valueOf(id, key, t, seen) {{
+    const obj = OBJECTS_BY_ID[id];
+    if (!obj) return undefined;
+    const track = (obj.keys || {{}})[key];
+    let value = (track && track.length > 1) ? trackAt(track, t, track[track.length - 1][1])
+                                            : obj[key];
+    if (value && typeof value === 'object' && value.anchor) {{
+      const token = id + '.' + key;
+      if (seen.indexOf(token) >= 0) return undefined;
+      seen.push(token);
+      return valueOf(value.anchor, value.field, t, seen);
+    }}
+    return value;
+  }}
+
   window.seek = function (t) {{
     CLIPPED = 0;
     CLAMPED = 0;
@@ -640,11 +691,25 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
           el_.setAttribute(attr, at);
         }}
       }}
+      // A property that is an anchor is resolved here, because it is not a track: its
+      // value belongs to another object and only exists once that object has a time.
+      for (const key of Object.keys(obj)) {{
+        const declared = obj[key];
+        if (!(declared && typeof declared === 'object' && declared.anchor)) continue;
+        const resolved = valueOf(declared.anchor, declared.field, t, []);
+        if (typeof resolved !== 'number') continue;
+        const attr = ATTR[key] || key;
+        if (!(threeD && (key === 'x' || key === 'y' || key === 'r')))
+          el_.setAttribute(attr, resolved.toFixed(2));
+      }}
       if (threeD) {{
-        const point = deformed(obj, t, bx, by);
+        const px = (obj.x && obj.x.anchor) ? valueOf(obj.x.anchor, obj.x.field, t, []) : bx;
+        const py = (obj.y && obj.y.anchor) ? valueOf(obj.y.anchor, obj.y.field, t, []) : by;
+        const pr = (obj.r && obj.r.anchor) ? valueOf(obj.r.anchor, obj.r.field, t, []) : br;
+        const point = deformed(obj, t, px, py);
         const screen = project(point, cam);
         if (!screen) {{ el_.setAttribute('opacity', 0); CLIPPED += 1; continue; }}
-        shots.push({{el: el_, obj: obj, br: br, screen: screen}});
+        shots.push({{el: el_, obj: obj, br: pr, screen: screen}});
       }}
     }}
     // A dot is the same size in pitches however the surface turns. Drawing it at the world

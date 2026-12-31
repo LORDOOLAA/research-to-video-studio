@@ -128,6 +128,24 @@ def _interpolate(text: str, context: dict) -> str:
     return out
 
 
+def _interpolate_expr(text: str, context: dict) -> str:
+    """Fill a name template whose holes may be expressions: node_{k+1} as well as node_{k}.
+
+    An edge that runs from node k to node k+1 is the ordinary case in a network, and a
+    template that only substitutes a bare name cannot say it.
+    """
+    import re
+
+    def fill(match: re.Match) -> str:
+        inner = match.group(1)
+        try:
+            return str(evaluate(inner, context))
+        except Exception:
+            return match.group(0)
+
+    return re.sub(r"\{([^{}]+)\}", fill, str(text))
+
+
 def _collection(spec: dict, name: str, names: dict) -> list[dict]:
     entry = spec["collections"][name]
     if "repeat" in entry:
@@ -512,6 +530,50 @@ def word_time(plan: dict, scene_id: str, word: str, occurrence: int = 1) -> floa
     raise SpecError(f"no scene {scene_id!r}")
 
 
+def check_anchors(objects: list[dict]) -> list[str]:
+    """An anchor is a property that resolves to another object's position.
+
+    A line whose endpoints are another object's position is the first scene of the film,
+    so it is not a decoration. The three ways it can be wrong are all checkable on the
+    declaration: the target is not an object in this act, the field is not one that kind
+    has, or the anchors point at each other in a circle so nothing can be resolved first.
+    """
+    from ..adapters.act import KIND_FIELDS
+
+    problems: list[str] = []
+    by_id = {obj.get("id"): obj for obj in objects}
+    anchors: dict[tuple[str, str], tuple[str, str]] = {}
+    for obj in objects:
+        for key, value in obj.items():
+            if not (isinstance(value, dict) and "anchor" in value):
+                continue
+            target_name, field = value.get("anchor"), value.get("field")
+            target = by_id.get(target_name)
+            if target is None:
+                problems.append(f"{obj.get('id')}.{key}: anchors {target_name!r}, which is not an "
+                                f"object in this act")
+                continue
+            if field not in KIND_FIELDS.get(target.get("type"), set()) | {"opacity"}:
+                problems.append(f"{obj.get('id')}.{key}: anchors {target_name!r}.{field}, but a "
+                                f"{target.get('type')} has no {field!r}. It has: "
+                                f"{', '.join(sorted(KIND_FIELDS.get(target.get('type'), set())))}")
+                continue
+            anchors[(obj.get("id"), key)] = (target_name, field)
+
+    # A chain is fine, a circle is not: nothing in it can be resolved first.
+    for start in anchors:
+        seen, node = set(), start
+        while node in anchors:
+            if node in seen:
+                problems.append(f"{start[0]}.{start[1]}: the anchors form a circle "
+                                f"({node[0]}.{node[1]} is reached twice), so no object in it "
+                                f"has a position to give")
+                break
+            seen.add(node)
+            node = anchors[node]
+    return problems
+
+
 def expand(spec: dict, narration: dict) -> dict:
     """Turn a declaration into an act, with every number resolved."""
     from ..adapters.act import FADE_S, cue_onset, source_hash
@@ -675,6 +737,9 @@ def expand(spec: dict, narration: dict) -> dict:
             raise SpecError(f"{obj['id']}: deform {name!r} is not declared. Declared: "
                             f"{', '.join(sorted(deformations)) or 'none'}")
         obj["deform"] = deformations[name]
+    problems = check_anchors(objects)
+    if problems:
+        raise SpecError("the act's anchors do not resolve:\n  " + "\n  ".join(problems))
     camera = _camera(spec, names, plan, duration)
     depth_centre = _depth_centre(objects)
     for key in camera:
@@ -762,6 +827,14 @@ def _object(template: dict, scope: dict, plan: dict, duration: float) -> dict:
                                    and is_binding(amount, scope) else amount])
                 tracks[field] = points
             obj["keys"] = tracks
+            continue
+        if isinstance(value, dict) and "anchor" in value:
+            # An anchor is a property that resolves to another object's position at render
+            # time: "the point of node k". Its target id is a name in this scope, so a
+            # collection may write node_{k} and get one edge per node.
+            anchor = dict(value)
+            anchor["anchor"] = _interpolate_expr(str(anchor["anchor"]), scope)
+            obj[key] = anchor
             continue
         if isinstance(value, str) and is_binding(value, scope):
             obj[key] = evaluate(value, scope)

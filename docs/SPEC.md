@@ -34,6 +34,7 @@ six-scene episode):
 | Composition gates | coverage band, object floor, quadrants, midpoint | measured on the rendered clip |
 | Deformation | a closed set of named deformations, each taking an animated scalar | `wrap` takes axis, centre, radius, span, amount; span, radius and the collection's width must agree or the build refuses |
 | Perspective | declared on the camera, checked by the near-to-far ratio | a point at or behind the camera plane has no image and is not drawn |
+| Anchors | a property that resolves to another object's value: `{"anchor": "node_k", "field": "x"}` | resolved every frame, so an edge follows a node that moves; a missing target, a field the target lacks, or a circle of anchors refuses at build time |
 
 That is a complete scene language. A scene written as data in this vocabulary would
 render exactly as it does now.
