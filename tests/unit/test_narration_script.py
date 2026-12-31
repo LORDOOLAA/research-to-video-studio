@@ -12,8 +12,10 @@ ACT = "examples/learning-world/act-learning.json"
 
 class NarrationScriptTests(unittest.TestCase):
     def setUp(self):
+        from r2v.spec.build import expand, load
         self.narration = read_json(NARRATION)
-        self.act = read_json(ACT)
+        self.act = expand(load("specs/learning-world.spec.json"),
+                          load("examples/learning-world/narration-timed.json"))
 
     def test_every_scene_has_words_to_speak(self):
         for scene in self.narration["scenes"]:

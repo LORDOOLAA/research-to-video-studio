@@ -38,3 +38,11 @@ channels/*/channel.local.json
 # Third-party checkouts used for adapter development
 vendor/
 third_party/
+
+# Act expansions are generated from specs/manifest.json, not committed:
+#   python3 tools/expand_specs.py --out build/acts
+examples/learning-world/act-learning.json
+examples/learning-world/act-descent.json
+examples/learning-world/act-grid-accent.json
+examples/learning-world/act-take20.json
+examples/learning-world/act-dot-lattice.json

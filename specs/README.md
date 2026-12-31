@@ -176,3 +176,13 @@ and nothing else: the pictures agree everywhere the defect does not reach.
    borders, arrows, rules. Data must be derived from traced data or name a claim, like any
    other figure. One field, checkable, and the exemption becomes a decision the
    declaration makes rather than one the format assumes.
+
+## The expansion is not committed
+
+An act is derivable from its spec and its narration, so the expanded object list is not
+in the repository: it is megabytes, it grows with every act, and a copy beside its own
+declaration drifts. `specs/manifest.json` lists each act with its spec, its narration,
+its object count and the digest of its expansion. `python3 tools/expand_specs.py --out
+build/acts` writes them; `--check` compares each with the recorded digest, and the test
+suite runs the same check. If a spec or a narration changes, the digest changes and the
+check says so, which is a smaller thing to review than a four-megabyte diff.

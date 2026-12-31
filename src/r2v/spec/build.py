@@ -703,7 +703,15 @@ def expand(spec: dict, narration: dict) -> dict:
 def _object(template: dict, scope: dict, plan: dict, duration: float) -> dict:
     from ..adapters.act import source_hash
 
-    obj: dict = {"id": _interpolate(template["id"], scope), "type": template["kind"]}
+    obj_id = _interpolate(template["id"], scope)
+    if "{" in obj_id:
+        # An id template naming a placeholder the collection does not provide used to
+        # come out literally, so one object called "unit_{col}" stood in for the whole
+        # group and nothing said so.
+        names = ", ".join(sorted(scope)) or "nothing"
+        raise SpecError(f"{obj_id}: the id still has a placeholder in it. This object is in "
+                        f"a scope that provides {names}, and an id may only use those.")
+    obj: dict = {"id": obj_id, "type": template["kind"]}
     for key, value in template.items():
         if key in ("id", "kind", "in", "born", "dies", "source", "live_count_of"):
             continue
