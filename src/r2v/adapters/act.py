@@ -253,6 +253,34 @@ def mark_contrast(act: dict, min_ratio: float = 3.0, edge: float = 3.0) -> list[
 
 ANIMATED = ("x", "y", "r", "text", "fill", "stroke-width", "x1", "y1", "x2", "y2")
 
+# Every property a kind understands. An unknown name is a build failure rather than a
+# name the renderer silently ignores: a circle given `x` was drawn at the origin and
+# nothing complained, which cost a scene and two reviews.
+COMMON_FIELDS = {"id", "type", "born", "dies", "source", "source_sha256", "space",
+                 "keys", "opacity", "backing"}
+KIND_FIELDS = {
+    "circle": {"x", "y", "r", "fill", "stroke"},
+    "rect": {"x", "y", "w", "h", "rx", "fill", "stroke"},
+    "line": {"x1", "y1", "x2", "y2", "stroke", "width"},
+    "text": {"x", "y", "size", "fill", "weight", "text"},
+    "polyline": {"points", "stroke", "width", "fill"},
+}
+
+
+def check_fields(act: dict) -> list[str]:
+    """A property the kind does not know is a failure, with the valid names listed."""
+    problems = []
+    for obj in act.get("objects", []):
+        kind = obj.get("type")
+        allowed = COMMON_FIELDS | KIND_FIELDS.get(kind, set())
+        unknown = sorted(key for key in obj
+                         if key not in allowed and not key.startswith(("from_", "to_")))
+        if unknown:
+            problems.append(
+                f"{obj.get('id', '?')}: a {kind} does not have {', '.join(unknown)}. "
+                f"It has: {', '.join(sorted(allowed))}")
+    return problems
+
 
 def _with_keys(obj: dict) -> dict:
     """One mechanism for a change over time: a property is a list of keyframes.
@@ -282,6 +310,9 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
     problems = check_provenance(act)
     if problems:
         raise ActError("the act's objects do not match their sources:\n  " + "\n  ".join(problems))
+    problems = check_fields(act)
+    if problems:
+        raise ActError("the act names properties nothing understands:\n  " + "\n  ".join(problems))
     # A camera keyed to a word is only as good as the word still being there: a
     # re-recorded line moves every cue on it, and a move that drifts is a defect
     # nobody sees by watching. Refuse instead.

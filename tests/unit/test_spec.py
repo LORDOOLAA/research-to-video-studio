@@ -114,7 +114,7 @@ class KeyframeTests(unittest.TestCase):
                 "provenance": {"heights": {"class": "synthetic", "locator": "test"}},
                 "timing": {"lead_s": 0.0, "fps": 30, "dwell_s": {}},
                 "collections": {},
-                "objects": [{"id": "ball", "kind": "circle", "x": 0, "y": 0, "r": 5,
+                "objects": [{"id": "ball", "kind": "circle", "x": 0, "y": "heights[0]", "r": 5,
                              "keys": keys, "source": "ball"}]}
 
     def _narration(self):
@@ -162,7 +162,7 @@ class ScheduleTests(unittest.TestCase):
                 "provenance": {"heights": {"class": "synthetic", "locator": "test"}},
                 "timing": {"lead_s": 0.0, "fps": 30, "dwell_s": {}},
                 "collections": {"items": {"repeat": {"count": 3}, "as": "i"}},
-                "objects": [{"id": "o_{i}", "kind": "circle", "in": "items", "x": 0, "y": 0, "r": 4,
+                "objects": [{"id": "o_{i}", "kind": "circle", "in": "items", "x": "i", "y": "heights[i]", "r": 4,
                              "stagger": stagger, "source": "item {i}"}]}
 
     def _narration(self):

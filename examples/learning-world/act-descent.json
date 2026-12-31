@@ -247,8 +247,7 @@
    "stroke": "#E0A24B",
    "born": 0.0,
    "source": "the weight, at each step",
-   "source_sha256": "2483723a5a7706c2b494cd39314e249e4a85bb1f6af5415ffd8c7c8ab6767199",
-   "_collection": null
+   "source_sha256": "2483723a5a7706c2b494cd39314e249e4a85bb1f6af5415ffd8c7c8ab6767199"
   },
   {
    "id": "trail_0",
@@ -271,8 +270,7 @@
    },
    "born": 0.0,
    "source": "where the weight has been, 0",
-   "source_sha256": "78acbce7d86f9823614717a141e1e9cc59831cc6628c6c7559c3a0a0311a7eb2",
-   "_collection": "steps"
+   "source_sha256": "78acbce7d86f9823614717a141e1e9cc59831cc6628c6c7559c3a0a0311a7eb2"
   },
   {
    "id": "trail_1",
@@ -295,8 +293,7 @@
    },
    "born": 0.0,
    "source": "where the weight has been, 1",
-   "source_sha256": "469ea661b3d30434e041fac01821b62f7968f55c700f0af9cf425abd629987f8",
-   "_collection": "steps"
+   "source_sha256": "469ea661b3d30434e041fac01821b62f7968f55c700f0af9cf425abd629987f8"
   },
   {
    "id": "trail_2",
@@ -319,8 +316,7 @@
    },
    "born": 0.0,
    "source": "where the weight has been, 2",
-   "source_sha256": "c219cf524e358baccc3c977f8179a23d83b44ea5177a13eb2db36d070c093ca2",
-   "_collection": "steps"
+   "source_sha256": "c219cf524e358baccc3c977f8179a23d83b44ea5177a13eb2db36d070c093ca2"
   },
   {
    "id": "trail_3",
@@ -343,8 +339,7 @@
    },
    "born": 0.0,
    "source": "where the weight has been, 3",
-   "source_sha256": "6e913a2a6475a8249e974d2e2f04d9785dfc4e9ec9e0a1c6e2b193999c27b9e6",
-   "_collection": "steps"
+   "source_sha256": "6e913a2a6475a8249e974d2e2f04d9785dfc4e9ec9e0a1c6e2b193999c27b9e6"
   },
   {
    "id": "trail_4",
@@ -367,8 +362,7 @@
    },
    "born": 0.0,
    "source": "where the weight has been, 4",
-   "source_sha256": "2f7ed3537dc60d273e035a9bb5ca1eee19e0ee3efee299ed41037ae1b459fe9c",
-   "_collection": "steps"
+   "source_sha256": "2f7ed3537dc60d273e035a9bb5ca1eee19e0ee3efee299ed41037ae1b459fe9c"
   },
   {
    "id": "trail_5",
@@ -391,8 +385,7 @@
    },
    "born": 0.0,
    "source": "where the weight has been, 5",
-   "source_sha256": "1fd8ab45ed97a83cee41c2941911e2cb6aea4585c574a4b3fd3f0a94483f94b6",
-   "_collection": "steps"
+   "source_sha256": "1fd8ab45ed97a83cee41c2941911e2cb6aea4585c574a4b3fd3f0a94483f94b6"
   },
   {
    "id": "trail_6",
@@ -415,8 +408,7 @@
    },
    "born": 0.0,
    "source": "where the weight has been, 6",
-   "source_sha256": "88d863955c6fbaa442c7daf89a3a913e2d1eaf9f40966cb1d19c5e0100ecb020",
-   "_collection": "steps"
+   "source_sha256": "88d863955c6fbaa442c7daf89a3a913e2d1eaf9f40966cb1d19c5e0100ecb020"
   },
   {
    "id": "trail_7",
@@ -439,8 +431,7 @@
    },
    "born": 0.0,
    "source": "where the weight has been, 7",
-   "source_sha256": "2a5bcd98fc84e558ce19f2ef8d4137c9f207fbaecc17e16fa5d5a1fb217ae06f",
-   "_collection": "steps"
+   "source_sha256": "2a5bcd98fc84e558ce19f2ef8d4137c9f207fbaecc17e16fa5d5a1fb217ae06f"
   },
   {
    "id": "trail_8",
@@ -463,8 +454,7 @@
    },
    "born": 0.0,
    "source": "where the weight has been, 8",
-   "source_sha256": "fad8b598d39b0cfdaea873c45552515811feed7a7589eb3b3261505cece20081",
-   "_collection": "steps"
+   "source_sha256": "fad8b598d39b0cfdaea873c45552515811feed7a7589eb3b3261505cece20081"
   },
   {
    "id": "trail_9",
@@ -487,8 +477,7 @@
    },
    "born": 0.0,
    "source": "where the weight has been, 9",
-   "source_sha256": "d2db5f51cf208ca92615723bd661c082d7945fa11f9eb6d5bbefe5ef3f3deaf8",
-   "_collection": "steps"
+   "source_sha256": "d2db5f51cf208ca92615723bd661c082d7945fa11f9eb6d5bbefe5ef3f3deaf8"
   },
   {
    "id": "trail_10",
@@ -511,8 +500,7 @@
    },
    "born": 0.0,
    "source": "where the weight has been, 10",
-   "source_sha256": "7f5f3642769afce0bb14caf64d36296816f0cbcad6814cc9a866662a6a831beb",
-   "_collection": "steps"
+   "source_sha256": "7f5f3642769afce0bb14caf64d36296816f0cbcad6814cc9a866662a6a831beb"
   },
   {
    "id": "trail_11",
@@ -535,8 +523,7 @@
    },
    "born": 0.0,
    "source": "where the weight has been, 11",
-   "source_sha256": "1cb7a5a344d2b321e531a7eb8dfe372f10da36753d4c6e4ae5eae7b1f4bec733",
-   "_collection": "steps"
+   "source_sha256": "1cb7a5a344d2b321e531a7eb8dfe372f10da36753d4c6e4ae5eae7b1f4bec733"
   },
   {
    "id": "curve",
@@ -596,8 +583,7 @@
    ],
    "born": 0.0,
    "source": "the loss along the way",
-   "source_sha256": "5fd90aa09a239d717604820aced6a40a42d0f64a766f99c05969005f9b5ee004",
-   "_collection": "steps"
+   "source_sha256": "5fd90aa09a239d717604820aced6a40a42d0f64a766f99c05969005f9b5ee004"
   },
   {
    "id": "title",
@@ -610,8 +596,7 @@
    "text": "every weight",
    "born": 0.3,
    "source": "title",
-   "source_sha256": "aaf2320646108059a87ab5017a86aee454f5378ed95003dbb2e12f4ca5266e0e",
-   "_collection": null
+   "source_sha256": "aaf2320646108059a87ab5017a86aee454f5378ed95003dbb2e12f4ca5266e0e"
   },
   {
    "id": "sub",
@@ -624,8 +609,7 @@
    "text": "downhill, every step",
    "born": 1.1,
    "source": "subtitle",
-   "source_sha256": "a02c387e87f68f102fb572f17f3ffacaf5837e119eff40d63449c29abb143759",
-   "_collection": null
+   "source_sha256": "a02c387e87f68f102fb572f17f3ffacaf5837e119eff40d63449c29abb143759"
   }
  ]
 }

@@ -51,6 +51,33 @@ the case for running the cheap checks on the declaration rather than on the outp
 which is only a default: a spec that sets a dark ground and gets cream is a spec that does
 not describe the scene.
 
+## Numbers: the ledger line
+
+A number on screen is either derived from traced data by a binding, or it names a ledger
+row. There is no third case for a figure about the subject.
+
+Side by side, from the descent scene:
+
+```json
+"y": "300 + loss[i] * 900"                          // derived from traced data
+"size": 84                                          // geometry the designer chose
+"label": {"value": 48, "claim": "48-percent"}        // a figure, naming its ledger row
+```
+
+The line is drawn at the purpose of the number, not its type. A figure about the subject
+needs a ledger row; a stroke width, a type size or a camera zoom is the designer's, and
+demanding a row for a stroke width produces a rule that gets switched off in a week. The
+refusal names the field, the value, and which class it thinks the number belongs to, so a
+wrong guess is easy to argue with.
+
+## Property names are canonical, renderers map them
+
+The spec's property names are the contract: `x`, `y`, `r`, `width`, `points`. Each renderer
+maps them to whatever its drawing layer calls them - SVG wants `cx` and `cy` for a circle -
+and a property name the renderer does not understand is a build failure that lists the
+valid names for that kind. It is not a name to ignore. A circle given `x` was drawn at the
+origin with every number correct and every check passing.
+
 ## The vocabulary
 
 ```json

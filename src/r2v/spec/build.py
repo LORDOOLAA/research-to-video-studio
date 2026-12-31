@@ -248,6 +248,80 @@ def check_narration(spec: dict, narration: dict) -> None:
             f"this file is {digest[:12]}")
 
 
+DESIGN_FIELDS = ("x", "y", "w", "h", "r", "rx", "size", "width", "opacity", "weight",
+                 "stroke-width", "from_at", "to_at", "born", "dies", "zoom", "t",
+                 "from_r", "to_r", "from_width", "to_width", "points")
+
+
+def check_literals(spec: dict) -> list[str]:
+    """A number on screen is either derived from traced data or it names a ledger row.
+
+    The data block is traceable; the literals in a scene were not, so a declaration could
+    assert a figure from memory and nothing refused it until a claims check ran after the
+    render. The line is drawn at the purpose of the number, not its type: a figure about
+    the subject needs a ledger row, and geometry the designer chose - a stroke width, a
+    type size, a camera zoom - does not, because a rule that demands a ledger row for a
+    stroke width is a rule that gets switched off.
+    """
+    problems = []
+    design = set(DESIGN_FIELDS) | set(spec.get("design_fields") or [])
+    claims = spec.get("claims") or {}
+
+    def walk(value, field, where):
+        if isinstance(value, dict) and "keys" in value:
+            # A keyframe's value belongs to the property that holds the track, so the
+            # field name travels down with it: a position is geometry, a figure is not.
+            for point in value["keys"]:
+                if isinstance(point, dict) and "v" in point:
+                    walk(point["v"], field, where)
+            return
+        if isinstance(value, dict):
+            if "value" in value and "claim" in value:
+                if value["claim"] not in claims:
+                    problems.append(f"{where}.{field}: cites claim {value['claim']!r}, which is not declared")
+                return
+            for key, inner in value.items():
+                walk(inner, key, where)
+            return
+        if isinstance(value, list):
+            for inner in value:
+                walk(inner, field, where)
+            return
+        if isinstance(value, (int, float)) and field not in design:
+            problems.append(f"{where}.{field}: the literal {value!r} is not derived from data "
+                            f"and names no ledger row")
+        if isinstance(value, str):
+            try:
+                number = float(value)
+            except ValueError:
+                return
+            if field not in design:
+                problems.append(f"{where}.{field}: the literal {value!r} is not derived from "
+                                f"data and names no ledger row")
+
+    for template in spec.get("objects") or []:
+        where = template.get("id", "?")
+        for field, value in template.items():
+            if field in ("id", "kind", "in", "source", "text", "stagger", "keys"):
+                continue
+            walk(value, field, where)
+    return problems
+
+
+def check_data_is_used(spec: dict) -> list[str]:
+    """Data that a scene declares and never reads is data the scene has drifted from."""
+    import json as _json
+
+    problems = []
+    text = _json.dumps(spec.get("objects") or []) + _json.dumps(spec.get("camera") or [])
+    for key in (spec.get("data") or {}):
+        if key in ("synthetic", "note", "rows"):
+            continue
+        if key not in text:
+            problems.append(f"data {key!r} is declared and never read by the scene")
+    return problems
+
+
 def check_claims(spec: dict) -> list[str]:
     """A number on screen needs a ledger row, synthetic or not."""
     problems = []
@@ -330,6 +404,12 @@ def expand(spec: dict, narration: dict) -> dict:
     problems = check_claims(spec)
     if problems:
         raise SpecError("the spec shows numbers that are not in the ledger:\n  " + "\n  ".join(problems))
+    problems = check_literals(spec)
+    if problems:
+        raise SpecError("the spec asserts numbers it cannot trace:\n  " + "\n  ".join(problems))
+    problems = check_data_is_used(spec)
+    if problems:
+        raise SpecError("the spec does not use its own data:\n  " + "\n  ".join(problems))
     check_narration(spec, narration)
     plan = _timing(spec, narration)
     duration = plan["duration_s"]
@@ -415,7 +495,8 @@ def expand(spec: dict, narration: dict) -> dict:
                          if other.get("_run") == obj.get("_run")]
             obj["dies"] = round(following[0]["born"], 3) if following else round(duration, 3)
     for obj in objects:
-        obj.pop("_run", None)
+        # Spec-only keys do not belong in an act: the renderer refuses names it does not
+        # understand, and these are the expander's own bookkeeping.
         name = obj.pop("_live_of", None)
         if not name:
             continue
@@ -449,6 +530,11 @@ def expand(spec: dict, narration: dict) -> dict:
             obj["text"] = rule.get("format", "{value}").format(value=value)
         else:
             raise SpecError(f"{obj['id']}: behaviour {name!r} has unknown kind {rule.get('kind')!r}")
+    # Spec-only bookkeeping leaves once the behaviours have read it.
+    for obj in objects:
+        for key in ("_run", "_collection", "in", "stagger", "run", "dies_next",
+                    "live_count_of", "follows"):
+            obj.pop(key, None)
     act = {
         "id": spec["id"], "duration_s": duration,
         "world": spec.get("world") or {"width": 2400, "height": 1500},
