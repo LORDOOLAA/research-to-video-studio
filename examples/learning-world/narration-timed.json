@@ -1,0 +1,232 @@
+{
+ "id": "narration-learning-timed",
+ "voice": "gemini-tts",
+ "files": {
+  "a01": {
+   "path": "speech-20261231-140242-7251312d.wav",
+   "speech_s": 6.28,
+   "sample_rate": 24000,
+   "channels": 1
+  },
+  "a02": {
+   "path": "speech-20261231-140244-eae1c1fc.wav",
+   "speech_s": 3.92,
+   "sample_rate": 24000,
+   "channels": 1
+  },
+  "a03": {
+   "path": "speech-20261231-140246-642a5eff.wav",
+   "speech_s": 4.52,
+   "sample_rate": 24000,
+   "channels": 1
+  }
+ },
+ "scenes": [
+  {
+   "id": "a01",
+   "text": "Every cell here is one setting. Most of them do nothing.",
+   "words": [
+    {
+     "word": "every",
+     "start_s": 0.348,
+     "end_s": 0.8603
+    },
+    {
+     "word": "cell",
+     "start_s": 0.8603,
+     "end_s": 1.2872
+    },
+    {
+     "word": "here",
+     "start_s": 1.2872,
+     "end_s": 1.7141
+    },
+    {
+     "word": "is",
+     "start_s": 2.2565,
+     "end_s": 2.5871
+    },
+    {
+     "word": "one",
+     "start_s": 2.5871,
+     "end_s": 3.028
+    },
+    {
+     "word": "setting",
+     "start_s": 3.1867,
+     "end_s": 3.679
+    },
+    {
+     "word": "most",
+     "start_s": 4.5444,
+     "end_s": 4.8401
+    },
+    {
+     "word": "of",
+     "start_s": 4.8401,
+     "end_s": 5.0176
+    },
+    {
+     "word": "them",
+     "start_s": 5.0176,
+     "end_s": 5.3133
+    },
+    {
+     "word": "do",
+     "start_s": 5.3133,
+     "end_s": 5.4907
+    },
+    {
+     "word": "nothing",
+     "start_s": 5.4907,
+     "end_s": 5.9639
+    }
+   ],
+   "anchors": [
+    {
+     "start_s": 0.348,
+     "end_s": 1.7141
+    },
+    {
+     "start_s": 2.2565,
+     "end_s": 3.028
+    },
+    {
+     "start_s": 3.1867,
+     "end_s": 3.679
+    },
+    {
+     "start_s": 4.5444,
+     "end_s": 5.9639
+    }
+   ],
+   "estimated": true,
+   "speech_s": 6.28
+  },
+  {
+   "id": "a02",
+   "text": "Then the frontier starts to move.",
+   "words": [
+    {
+     "word": "then",
+     "start_s": 0.0,
+     "end_s": 0.3956
+    },
+    {
+     "word": "the",
+     "start_s": 0.3956,
+     "end_s": 0.7121
+    },
+    {
+     "word": "frontier",
+     "start_s": 1.1468,
+     "end_s": 1.8532
+    },
+    {
+     "word": "starts",
+     "start_s": 1.8532,
+     "end_s": 2.4027
+    },
+    {
+     "word": "to",
+     "start_s": 2.5667,
+     "end_s": 2.9626
+    },
+    {
+     "word": "move",
+     "start_s": 2.9626,
+     "end_s": 3.6225
+    }
+   ],
+   "anchors": [
+    {
+     "start_s": 0.0,
+     "end_s": 0.7121
+    },
+    {
+     "start_s": 1.1468,
+     "end_s": 2.4027
+    },
+    {
+     "start_s": 2.5667,
+     "end_s": 3.6225
+    }
+   ],
+   "estimated": true,
+   "speech_s": 3.92
+  },
+  {
+   "id": "a03",
+   "text": "And the edge you were reading all along was the curve.",
+   "words": [
+    {
+     "word": "and",
+     "start_s": 0.0,
+     "end_s": 0.274
+    },
+    {
+     "word": "the",
+     "start_s": 0.274,
+     "end_s": 0.548
+    },
+    {
+     "word": "edge",
+     "start_s": 0.548,
+     "end_s": 0.8905
+    },
+    {
+     "word": "you",
+     "start_s": 0.8905,
+     "end_s": 1.1645
+    },
+    {
+     "word": "were",
+     "start_s": 1.1645,
+     "end_s": 1.5071
+    },
+    {
+     "word": "reading",
+     "start_s": 1.5071,
+     "end_s": 2.0551
+    },
+    {
+     "word": "all",
+     "start_s": 2.0551,
+     "end_s": 2.3291
+    },
+    {
+     "word": "along",
+     "start_s": 2.3291,
+     "end_s": 2.7401
+    },
+    {
+     "word": "was",
+     "start_s": 3.2912,
+     "end_s": 3.5576
+    },
+    {
+     "word": "the",
+     "start_s": 3.5576,
+     "end_s": 3.824
+    },
+    {
+     "word": "curve",
+     "start_s": 3.824,
+     "end_s": 4.2236
+    }
+   ],
+   "anchors": [
+    {
+     "start_s": 0.0,
+     "end_s": 2.7401
+    },
+    {
+     "start_s": 3.2912,
+     "end_s": 4.2236
+    }
+   ],
+   "estimated": true,
+   "speech_s": 4.52
+  }
+ ]
+}
