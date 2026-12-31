@@ -192,6 +192,33 @@ def _derived(spec: dict, names: dict) -> dict:
     return out
 
 
+def check_data_provenance(spec: dict) -> list[str]:
+    """Every number a scene puts on screen must say where it came from.
+
+    A spec is where a value becomes traceable: the declaration names the datum, and the
+    datum names its class and its locator. A number with no provenance is the failure
+    this whole pipeline exists to prevent, so it is refused at expansion rather than
+    discovered in a frame.
+    """
+    problems = []
+    data = spec.get("data") or {}
+    provenance = spec.get("provenance") or {}
+    for key, value in data.items():
+        if key in ("rows", "synthetic", "note"):
+            continue
+        entry = provenance.get(key)
+        if entry is None:
+            problems.append(f"data {key!r} has no provenance entry")
+            continue
+        if entry.get("class") not in ("established", "authors_claim", "reproduced",
+                                      "original_experiment", "interpretation",
+                                      "hypothesis", "synthetic"):
+            problems.append(f"data {key!r} has provenance class {entry.get('class')!r}")
+        if not entry.get("locator"):
+            problems.append(f"data {key!r} has no locator")
+    return problems
+
+
 def _timing(spec: dict, narration: dict) -> dict:
     """Scene windows from the measured read, quantised to frames."""
     from ..adapters.clock import build_clock
@@ -233,6 +260,9 @@ def expand(spec: dict, narration: dict) -> dict:
 
     if int(spec.get("spec_version", 0)) != SPEC_VERSION:
         raise SpecError(f"spec_version {spec.get('spec_version')!r} is not {SPEC_VERSION}")
+    problems = check_data_provenance(spec)
+    if problems:
+        raise SpecError("the spec's data is not traceable:\n  " + "\n  ".join(problems))
     plan = _timing(spec, narration)
     duration = plan["duration_s"]
     fps = plan["fps"]
@@ -286,11 +316,23 @@ def expand(spec: dict, narration: dict) -> dict:
         if not name:
             continue
         rule = behaviours.get(name)
-        if rule is None or rule.get("kind") != "live_count":
-            raise SpecError(f"{obj['id']}: live_count_of {name!r} is not a declared behaviour")
-        prefix = rule.get("id_prefix", "")
-        obj["text"] = str(sum(1 for other in objects
-                              if other["id"].startswith(prefix) and other.get("born", 0) <= obj["born"] + 1e-6))
+        if rule is None:
+            raise SpecError(f"{obj['id']}: {name!r} is not a declared behaviour")
+        if rule.get("kind") == "live_count":
+            prefix = rule.get("id_prefix", "")
+            count = sum(1 for other in objects
+                        if other["id"].startswith(prefix) and other.get("born", 0) <= obj["born"] + 1e-6)
+            obj["text"] = rule.get("format", "{value}").format(value=count)
+        elif rule.get("kind") == "value_of":
+            # The counter shows the datum itself, through the same format, so a reader
+            # can check the number on screen against the data in the spec.
+            value = names.get(rule["name"])
+            if value is None:
+                raise SpecError(f"{obj['id']}: behaviour {name!r} names {rule['name']!r}, "
+                                f"which is not in the data")
+            obj["text"] = rule.get("format", "{value}").format(value=value)
+        else:
+            raise SpecError(f"{obj['id']}: behaviour {name!r} has unknown kind {rule.get('kind')!r}")
     act = {
         "id": spec["id"], "duration_s": duration,
         "world": spec.get("world") or {"width": 2400, "height": 1500},
@@ -320,6 +362,15 @@ def _object(template: dict, scope: dict, plan: dict, duration: float) -> dict:
         start = evaluate(template["stagger"]["from"], scope)
         end = evaluate(template["stagger"]["to"], scope)
         share = scope["position"] / (scope["count"] - 1) if scope["count"] > 1 else 0.0
+        ease = template["stagger"].get("ease", "linear")
+        if ease == "in":
+            share = share * share
+        elif ease == "out":
+            share = 1 - (1 - share) ** 2
+        elif ease == "inout":
+            share = share * share * (3 - 2 * share)
+        elif ease != "linear":
+            raise SpecError(f"stagger ease {ease!r} is not linear, in, out or inout")
         obj["born"] = round(start + share * (end - start), 3)
     else:
         born = template.get("born", 0.0)

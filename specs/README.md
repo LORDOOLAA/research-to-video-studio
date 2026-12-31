@@ -60,8 +60,12 @@ set in:
   `count`. These are the shapes that would otherwise be a loop in a builder.
 - **A stagger** says when a group arrives: `from`, `to`, and optionally `stagger_by`,
   so a column of cells arrives together while the columns arrive in turn.
+- **A provenance block** gives every datum a class and a locator. A datum with no
+  provenance refuses expansion, because a number on screen that cannot be traced is the
+  failure the pipeline exists to prevent.
 - **A behaviour** is named after the rule it enforces. `live_count` means "equals what
-  is on screen", so a reader learns the rule by reading the scene.
+  is on screen", so a reader learns the rule by reading the scene; `value_of` shows a
+  datum through a format, so the number can be checked against the data beside it.
 - **Cue** is the only function a binding may call besides arithmetic: `cue('a02',
   'move')` is the moment the word is spoken, corrected for the fade.
 

@@ -75,3 +75,65 @@ class ExpandTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ProvenanceTests(unittest.TestCase):
+    def test_data_without_provenance_is_refused(self):
+        from r2v.spec.build import check_data_provenance
+        problems = check_data_provenance({"data": {"heights": [1, 2]}})
+        self.assertTrue(any("no provenance entry" in problem for problem in problems))
+
+    def test_the_shipped_spec_is_traceable(self):
+        from r2v.spec.build import check_data_provenance
+        self.assertEqual(check_data_provenance(load(SPEC)), [])
+
+    def test_an_unknown_class_is_refused(self):
+        from r2v.spec.build import check_data_provenance
+        problems = check_data_provenance({"data": {"heights": [1]},
+                                          "provenance": {"heights": {"class": "vibes",
+                                                                     "locator": "x"}}})
+        self.assertTrue(any("class" in problem for problem in problems))
+
+
+class ScheduleTests(unittest.TestCase):
+    def _spec(self, stagger: dict) -> dict:
+        return {"spec_version": 1, "id": "s", "data": {"heights": [1, 1, 1]},
+                "provenance": {"heights": {"class": "synthetic", "locator": "test"}},
+                "timing": {"lead_s": 0.0, "fps": 30, "dwell_s": {}},
+                "collections": {"items": {"repeat": {"count": 3}, "as": "i"}},
+                "objects": [{"id": "o_{i}", "kind": "circle", "in": "items", "x": 0, "y": 0, "r": 4,
+                             "stagger": stagger, "source": "item {i}"}]}
+
+    def _narration(self):
+        return {"scenes": [{"id": "a01", "text": "one two three", "speech_s": 3.0,
+                            "words": [{"word": "one", "start_s": 0.0, "end_s": 1.0},
+                                      {"word": "two", "start_s": 1.0, "end_s": 2.0},
+                                      {"word": "three", "start_s": 2.0, "end_s": 3.0}]}]}
+
+    def test_linear_stagger_spreads_evenly(self):
+        act = expand(self._spec({"from": "0", "to": "2"}), self._narration())
+        self.assertEqual([o["born"] for o in act["objects"]], [0.0, 1.0, 2.0])
+
+    def test_ease_in_holds_the_end_back(self):
+        act = expand(self._spec({"from": "0", "to": "2", "ease": "in"}), self._narration())
+        self.assertLess(act["objects"][1]["born"], 1.0)
+
+    def test_an_unknown_ease_refuses(self):
+        with self.assertRaises(SpecError):
+            expand(self._spec({"from": "0", "to": "2", "ease": "wobble"}), self._narration())
+
+
+class BehaviourTests(unittest.TestCase):
+    def test_a_value_behaviour_shows_the_datum_through_its_format(self):
+        spec = {"spec_version": 1, "id": "s", "data": {"answer": 122},
+                "provenance": {"answer": {"class": "synthetic", "locator": "test"}},
+                "timing": {"lead_s": 0.0, "fps": 30, "dwell_s": {}},
+                "behaviours": {"the_answer": {"kind": "value_of", "name": "answer",
+                                              "format": "{value:,}"}},
+                "collections": {},
+                "objects": [{"id": "n", "kind": "text", "x": 0, "y": 0, "size": 40,
+                             "live_count_of": "the_answer", "source": "answer"}]}
+        narration = {"scenes": [{"id": "a01", "text": "one", "speech_s": 1.0,
+                                 "words": [{"word": "one", "start_s": 0.0, "end_s": 1.0}]}]}
+        act = expand(spec, narration)
+        self.assertEqual(act["objects"][0]["text"], "122")
