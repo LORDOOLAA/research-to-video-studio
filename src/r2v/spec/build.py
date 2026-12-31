@@ -308,6 +308,9 @@ def check_narration(spec: dict, narration: dict) -> None:
 
 
 DESIGN_FIELDS = ("x", "y", "w", "h", "r", "rx", "size", "width", "opacity", "weight",
+                 # a line's endpoints are a position, like x and y: a diagram that places
+                 # an arrow at a chosen point is geometry, not a figure about the subject
+                 "x1", "y1", "x2", "y2",
                  "stroke-width", "from_at", "to_at", "born", "dies", "zoom", "t",
                  "from_r", "to_r", "from_width", "to_width", "points",
                  # where on a series a sample sits, and how far along its tangent a
@@ -338,6 +341,10 @@ def check_literals(spec: dict) -> list[str]:
                     walk(point["v"], field, where)
             return
         if isinstance(value, dict):
+            # A head is two numbers of design - how long the sides are and how wide they
+            # open - and both belong to the kind that draws it, not to the subject.
+            if value and set(value) <= {"length", "angle"}:
+                return
             if "value" in value and "claim" in value:
                 if value["claim"] not in claims:
                     problems.append(f"{where}.{field}: cites claim {value['claim']!r}, which is not declared")
