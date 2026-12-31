@@ -449,6 +449,23 @@ def _object(template: dict, scope: dict, plan: dict, duration: float) -> dict:
     for key, value in template.items():
         if key in ("id", "kind", "in", "born", "dies", "source", "live_count_of"):
             continue
+        if key == "keys":
+            # A property as a list of keyframes: [[time, value], ...], where either side
+            # may be a binding. A from/to pair is the two-keyframe case, so a spec may
+            # write either and the act carries one mechanism.
+            tracks = {}
+            for field, track in (value or {}).items():
+                points = []
+                for point in track:
+                    when = point[0]
+                    amount = point[1]
+                    points.append([round(float(evaluate(when, scope)), 3) if isinstance(when, str)
+                                   and is_binding(when, scope) else round(float(when), 3),
+                                   evaluate(amount, scope) if isinstance(amount, str)
+                                   and is_binding(amount, scope) else amount])
+                tracks[field] = points
+            obj["keys"] = tracks
+            continue
         if isinstance(value, str) and is_binding(value, scope):
             obj[key] = evaluate(value, scope)
         elif isinstance(value, str) and key in _NUMERIC_FIELDS:

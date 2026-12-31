@@ -23,6 +23,30 @@ set in:
 6. **A person who does not write Python can read it, and disagree with it.** If a
    scene cannot be reviewed as a declaration, the work has moved rather than gone.
 
+## The test to apply to every rule in this format
+
+**What has to be true for this rule to work, and does the scene guarantee it or does it
+merely happen to hold?**
+
+The worked example is a counter defined by an id prefix. It is right today only because
+a cell's birth time and its lighting time coincide; the first act where a cell waits
+before it lights breaks it silently. It is a predicate on time now, over named
+collections, so the rule depends on the scene saying what it counts rather than on two
+facts happening to line up.
+
+A second example, from the other implementation: a stagger with no `stagger_by` gave
+every member the same birth time, which put a frontier dot ahead of the fill it
+describes. The field is required now, and its absence is an error rather than a default
+that does the wrong thing quietly.
+
+## Why declare a scene at all
+
+The studio's legibility check refused a declaration whose subtitle the curve ran through,
+**before any frame existed**, naming the percentage covered at nine sample times. A
+composition fault caught in data costs nothing; the same fault caught in a render costs
+an afternoon. That is the case for declaring scenes rather than coding them, and it is
+the case for running the cheap checks on the declaration rather than on the output.
+
 ## The vocabulary
 
 ```json
@@ -58,6 +82,12 @@ set in:
   else is a literal, so a non-programmer never needs quoting rules.
 - **A derived form** is a named list or number: `each`, `running_total`, `plateau`,
   `count`. These are the shapes that would otherwise be a loop in a builder.
+- **Keyframes.** A property may be a list of `[time, value]` pairs instead of a single
+  from/to, and either side may be a binding. A from/to pair is the two-keyframe case, so
+  there is one mechanism and not two. This is what makes a travelling object expressible:
+  before it, a property could only interpolate between two states, and a ball rolling
+  down a curve could not be declared at all.
+- **A singleton** needs no collection. An object with no `in` is a collection of one.
 - **A stagger** says when a group arrives: `from`, `to`, and optionally `stagger_by`,
   so a column of cells arrives together while the columns arrive in turn.
 - **A provenance block** gives every datum a class and a locator. A datum with no

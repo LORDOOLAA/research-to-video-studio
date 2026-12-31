@@ -108,6 +108,36 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class KeyframeTests(unittest.TestCase):
+    def _spec(self, keys: dict) -> dict:
+        return {"spec_version": 2, "id": "s", "data": {"heights": [1]},
+                "provenance": {"heights": {"class": "synthetic", "locator": "test"}},
+                "timing": {"lead_s": 0.0, "fps": 30, "dwell_s": {}},
+                "collections": {},
+                "objects": [{"id": "ball", "kind": "circle", "x": 0, "y": 0, "r": 5,
+                             "keys": keys, "source": "ball"}]}
+
+    def _narration(self):
+        return {"scenes": [{"id": "a01", "text": "one two", "speech_s": 4.0,
+                            "words": [{"word": "one", "start_s": 0.0, "end_s": 1.0},
+                                      {"word": "two", "start_s": 2.0, "end_s": 3.0}]}]}
+
+    def test_a_property_can_have_more_than_two_keyframes(self):
+        act = expand(self._spec({"x": [[0, 0], [1, 100], [2, 40], [3, 90]]}), self._narration())
+        self.assertEqual([point[1] for point in act["objects"][0]["keys"]["x"]], [0, 100, 40, 90])
+
+    def test_a_keyframe_time_can_be_a_word(self):
+        spec = self._spec({"x": [[0, 0], ["word('a01', 'two')", 100]]})
+        spec["narration"] = {"sha256": ""}
+        act = expand(spec, self._narration())
+        self.assertEqual(act["objects"][0]["keys"]["x"][1][0], 2.0)
+
+    def test_a_single_object_needs_no_collection(self):
+        act = expand(self._spec({"x": [[0, 0], [1, 10]]}), self._narration())
+        self.assertEqual(len(act["objects"]), 1)
+        self.assertEqual(act["objects"][0]["id"], "ball")
+
+
 class ProvenanceTests(unittest.TestCase):
     def test_data_without_provenance_is_refused(self):
         from r2v.spec.build import check_data_provenance

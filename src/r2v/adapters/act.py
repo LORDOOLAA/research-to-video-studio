@@ -251,6 +251,30 @@ def mark_contrast(act: dict, min_ratio: float = 3.0, edge: float = 3.0) -> list[
     return problems
 
 
+ANIMATED = ("x", "y", "r", "text", "fill", "stroke-width", "x1", "y1", "x2", "y2")
+
+
+def _with_keys(obj: dict) -> dict:
+    """One mechanism for a change over time: a property is a list of keyframes.
+
+    A from/to pair is the two-keyframe case, so the page has one code path and a spec
+    may write either. Without this an object could only interpolate between two states,
+    which is why a travelling object could not be declared at all.
+    """
+    keys = dict(obj.get("keys") or {})
+    for field in ANIMATED:
+        start = obj.get("from_" + field)
+        end = obj.get("to_" + field)
+        if start is None or end is None or field in keys:
+            continue
+        begin = float(obj.get("from_at", obj.get("born", 0.0)))
+        finish = float(obj.get("to_at", obj.get("dies", begin)))
+        keys[field] = [[begin, start], [finish, end]]
+    if keys:
+        obj = {**obj, "keys": keys}
+    return obj
+
+
 def build_act_page(act: dict, identity: dict, width: int, height: int,
                    scale: float = 1.0, strict: bool = True,
                    clock: dict | None = None) -> tuple[str, dict]:
@@ -338,7 +362,7 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
                 f'font-weight="{obj.get("weight", "400")}" opacity="0">'
                 f'{_escape(str(obj.get("text", "")))}</text>')
 
-    schedule = json.dumps([{key: value for key, value in obj.items() if key != "source"}
+    schedule = json.dumps([_with_keys({key: value for key, value in obj.items() if key != "source"})
                            for obj in objects])
     camera = json.dumps(act.get("camera") or [])
     scenes = json.dumps(act.get("scenes") or [])
@@ -403,22 +427,34 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
       el.setAttribute('opacity', p.toFixed(3));
       const backing = document.getElementById(obj.id + '__backing');
       if (backing) backing.setAttribute('opacity', p.toFixed(3));
-      // A property that changes over the act is a transition, not a new object.
-      // A line's endpoints are animatable for the same reason a circle's radius is:
-      // a change to a property of an object that already exists, not a new object.
-      for (const key of ['x', 'y', 'r', 'text', 'fill', 'stroke-width', 'x1', 'y1', 'x2', 'y2']) {{
-        const from = obj['from_' + key], to = obj['to_' + key];
-        if (from === undefined || to === undefined) continue;
-        const span = Math.max(1e-6, (obj.to_at ?? DURATION) - (obj.from_at ?? born));
-        let q = Math.min(1, Math.max(0, (t - (obj.from_at ?? born)) / span));
-        q = q * q * (3 - 2 * q);
-        if (typeof from === 'number') {{
-          const value = from + (to - from) * q;
-          if (key === 'text') el.textContent = String(Math.round(value));
-          else el.setAttribute(key, value.toFixed(2));
-        }} else if (q >= 0.5) {{
-          if (key === 'text') el.textContent = String(to);
-          else el.setAttribute(key, to);
+      // A property that changes over the act is a transition, not a new object, and a
+      // transition is a list of keyframes: a from/to pair is the two-keyframe case.
+      const tracks = obj.keys || {{}};
+      for (const key of Object.keys(tracks)) {{
+        const track = tracks[key];
+        if (!track || track.length < 2) continue;
+        let at = track[track.length - 1][1];
+        if (t <= track[0][0]) {{
+          at = track[0][1];
+        }} else {{
+          for (let i = 0; i < track.length - 1; i += 1) {{
+            const t0 = track[i][0], v0 = track[i][1], t1 = track[i + 1][0], v1 = track[i + 1][1];
+            if (t >= t0 && t <= t1) {{
+              let q = (t - t0) / Math.max(1e-6, t1 - t0);
+              q = q * q * (3 - 2 * q);
+              at = (typeof v0 === 'number' && typeof v1 === 'number') ? v0 + (v1 - v0) * q
+                                                                     : (q >= 0.5 ? v1 : v0);
+              break;
+            }}
+          }}
+        }}
+        if (typeof at === 'number') {{
+          if (key === 'text') el.textContent = String(Math.round(at));
+          else el.setAttribute(key, at.toFixed(2));
+        }} else if (key === 'text') {{
+          el.textContent = String(at);
+        }} else {{
+          el.setAttribute(key, at);
         }}
       }}
     }}
