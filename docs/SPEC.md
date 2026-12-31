@@ -35,6 +35,7 @@ six-scene episode):
 | Deformation | a closed set of named deformations, each taking an animated scalar | `wrap` takes axis, centre, radius, span, amount; span, radius and the collection's width must agree or the build refuses |
 | Perspective | declared on the camera, checked by the near-to-far ratio | a point at or behind the camera plane has no image and is not drawn |
 | Anchors | a property that resolves to another object's value: `{"anchor": "node_k", "field": "x"}` | resolved every frame, so an edge follows a node that moves; a missing target, a field the target lacks, or a circle of anchors refuses at build time |
+| Heads | a line with `{"head": {"length": 18, "angle": 0.5}}` draws an arrow: the head is two strokes at the tip, part of the same object | follows the shaft wherever its end goes, keyed, anchored or sampled; a head with no length, an angle past a right angle, or a head in a projecting act refuses |
 | Samples | a value at a point on a series: `{"sample": "curve", "at": 0.5, "field": "x"}`, with `along` and `turn` to step out along the tangent | `field` is x, y or slope; a missing series, a series with no points, a place outside it, or a series whose points move refuses at build time |
 
 That is a complete scene language. A scene written as data in this vocabulary would

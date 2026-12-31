@@ -292,7 +292,7 @@ COMMON_FIELDS = {"id", "type", "born", "dies", "source", "source_sha256", "space
 KIND_FIELDS = {
     "circle": {"x", "y", "r", "fill", "stroke", "stroke-width"},
     "rect": {"x", "y", "w", "h", "rx", "fill", "stroke", "stroke-width"},
-    "line": {"x1", "y1", "x2", "y2", "stroke", "width"},
+    "line": {"x1", "y1", "x2", "y2", "stroke", "width", "head"},
     "text": {"x", "y", "size", "fill", "weight", "text"},
     "polyline": {"points", "stroke", "width", "fill"},
 }
@@ -346,6 +346,40 @@ def check_fields(act: dict) -> list[str]:
     return problems
 
 
+def check_heads(act: dict) -> list[str]:
+    """An arrow is a line with a head, and the head has to be a head.
+
+    A06 is the tangent at a sample plus a direction, so the head is the thing that makes
+    it an arrow rather than a stroke. It is part of the line - one object, one source, one
+    hash - which is why it is a property and not two more lines that happen to meet.
+    """
+    problems: list[str] = []
+    three_d = act_is_three_d(act)
+    for obj in act.get("objects", []):
+        head = obj.get("head")
+        if not head:
+            continue
+        where = obj.get("id", "?")
+        if obj.get("type") != "line":
+            problems.append(f"{where}: a {obj.get('type')} has no head. A head belongs to a line.")
+            continue
+        length = head.get("length")
+        if not isinstance(length, (int, float)) or length <= 0:
+            problems.append(f"{where}.head: length {length!r} is not a length. A head needs a "
+                            f"positive length in world units.")
+        angle = head.get("angle", 0.45)
+        if not isinstance(angle, (int, float)) or not 0 < float(angle) <= 1.5708:
+            problems.append(f"{where}.head: angle {angle!r} is outside a head. The angle is the "
+                            f"half-angle between the shaft and one side of the head, greater "
+                            f"than 0 and at most 1.5708 radians.")
+        if three_d:
+            problems.append(f"{where}: this act has a camera that projects, and a line's "
+                            f"endpoints are not projected in one, so a head here would be drawn "
+                            f"on a shaft that is already in the wrong place. An arrow belongs in "
+                            f"a flat act for now.")
+    return problems
+
+
 def _with_keys(obj: dict) -> dict:
     """One mechanism for a change over time: a property is a list of keyframes.
 
@@ -377,6 +411,9 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
     problems = check_fields(act)
     if problems:
         raise ActError("the act names properties nothing understands:\n  " + "\n  ".join(problems))
+    problems = check_heads(act)
+    if problems:
+        raise ActError("the act's heads do not resolve:\n  " + "\n  ".join(problems))
     # A camera keyed to a word is only as good as the word still being there: a
     # re-recorded line moves every cue on it, and a move that drifts is a defect
     # nobody sees by watching. Refuse instead.
@@ -442,6 +479,17 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
                 f'y2="{_num(obj.get("y2")):.1f}" stroke="{obj.get("stroke", accent)}" '
                 f'stroke-width="{float(obj.get("width", 2)):.1f}" '
                 f'stroke-opacity="{float(obj.get("opacity", 0.35)):.2f}" opacity="0"/>')
+            # An arrow is one object with a head, not three strokes that happen to meet.
+            # The head follows the shaft wherever its end goes - keyed, anchored or
+            # sampled - because it is computed from the shaft's own endpoints each frame.
+            if obj.get("head"):
+                for suffix in ("a", "b"):
+                    parts.append(
+                        f'<line id="{oid}__head_{suffix}" x1="0" y1="0" x2="0" y2="0" '
+                        f'stroke="{obj.get("stroke", accent)}" '
+                        f'stroke-width="{float(obj.get("width", 2)):.1f}" '
+                        f'stroke-opacity="{float(obj.get("opacity", 0.35)):.2f}" '
+                        f'stroke-linecap="round" opacity="0"/>')
         elif kind == "polyline":
             points = obj.get("points") or []
             if len(points) < 2:
@@ -750,6 +798,35 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
         const attr = ATTR[key] || key;
         if (!(threeD && (key === 'x' || key === 'y' || key === 'r')))
           el_.setAttribute(attr, resolved.toFixed(2));
+      }}
+      if (obj.type === 'line' && obj.head) {{
+        const read = function (key) {{
+          const declared = obj[key];
+          if (declared && typeof declared === 'object') return resolveProperty(declared, t);
+          const track = (obj.keys || {{}})[key];
+          if (track && track.length > 1) return trackAt(track, t, track[track.length - 1][1]);
+          return typeof declared === 'number' ? declared : undefined;
+        }};
+        const hx1 = read('x1'), hy1 = read('y1'), hx2 = read('x2'), hy2 = read('y2');
+        if ([hx1, hy1, hx2, hy2].every(function (v) {{ return typeof v === 'number'; }})) {{
+          const dx = hx2 - hx1, dy = hy2 - hy1;
+          const span = Math.hypot(dx, dy) || 1;
+          const ux = dx / span, uy = dy / span;
+          const reach = Number(obj.head.length || 0);
+          const angle = Number(obj.head.angle == null ? 0.45 : obj.head.angle);
+          for (const side of [['a', 1], ['b', -1]]) {{
+            const stroke = document.getElementById(obj.id + '__head_' + side[0]);
+            if (!stroke) continue;
+            const c = Math.cos(angle * side[1]), s2 = Math.sin(angle * side[1]);
+            // the head points back down the shaft from its tip
+            const backx = -(ux * c - uy * s2), backy = -(ux * s2 + uy * c);
+            stroke.setAttribute('x1', hx2.toFixed(2));
+            stroke.setAttribute('y1', hy2.toFixed(2));
+            stroke.setAttribute('x2', (hx2 + backx * reach).toFixed(2));
+            stroke.setAttribute('y2', (hy2 + backy * reach).toFixed(2));
+            stroke.setAttribute('opacity', p.toFixed(3));
+          }}
+        }}
       }}
       if (threeD) {{
         const px = (obj.x && typeof obj.x === 'object') ? resolveProperty(obj.x, t) : bx;
