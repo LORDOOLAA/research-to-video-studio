@@ -1,0 +1,98 @@
+{
+  "spec_version": 2,
+  "id": "dot-lattice",
+  "title": "A dot lattice",
+  "world": {
+    "width": 2400,
+    "height": 1500
+  },
+  "palette": {
+    "ink": "#1B1B19",
+    "dim": "#8C8578",
+    "accent": "#C2452D",
+    "ground": "#F4F1EA"
+  },
+  "grid": {
+    "x": 300,
+    "y": 300,
+    "step": 72
+  },
+  "data": {
+    "rows": 15,
+    "cols": 24,
+    "r": 7,
+    "selection": {
+      "row": 9,
+      "col": 16
+    },
+    "note": "a dot lattice: one circle per cell, one accented"
+  },
+  "provenance": {
+    "rows": {
+      "class": "synthetic",
+      "locator": "lattice height"
+    },
+    "cols": {
+      "class": "synthetic",
+      "locator": "lattice width"
+    },
+    "r": {
+      "class": "synthetic",
+      "locator": "dot radius in world units"
+    },
+    "selection": {
+      "class": "synthetic",
+      "locator": "the dot the act is about"
+    }
+  },
+  "timing": {
+    "lead_s": 0.2,
+    "fps": 30,
+    "dwell_s": {
+      "a12": 0.8
+    }
+  },
+  "ideas": {
+    "a12": "one dot of the lattice"
+  },
+  "collections": {
+    "dots": {
+      "repeat": {
+        "count": "rows"
+      },
+      "as": "row",
+      "rows": "cols",
+      "as_row": "col"
+    }
+  },
+  "objects": [
+    {
+      "id": "dot_{row}_{col}",
+      "kind": "circle",
+      "in": "dots",
+      "x": "grid.x + col * grid.step",
+      "y": "grid.y + row * grid.step",
+      "r": "r",
+      "fill": "palette.dim",
+      "source": "dot {row},{col}"
+    },
+    {
+      "id": "accent",
+      "kind": "circle",
+      "x": "grid.x + selection['col'] * grid.step",
+      "y": "grid.y + selection['row'] * grid.step",
+      "r": "r * 2.4",
+      "fill": "palette.accent",
+      "born": "0.4",
+      "source": "the selected dot"
+    }
+  ],
+  "camera": [
+    {
+      "t": 0.0,
+      "x": 1160,
+      "y": 800,
+      "zoom": 0.72
+    }
+  ]
+}
