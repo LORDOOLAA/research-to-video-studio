@@ -259,8 +259,8 @@ ANIMATED = ("x", "y", "r", "text", "fill", "stroke-width", "x1", "y1", "x2", "y2
 COMMON_FIELDS = {"id", "type", "born", "dies", "source", "source_sha256", "space",
                  "keys", "opacity", "backing", "deform"}
 KIND_FIELDS = {
-    "circle": {"x", "y", "r", "fill", "stroke"},
-    "rect": {"x", "y", "w", "h", "rx", "fill", "stroke"},
+    "circle": {"x", "y", "r", "fill", "stroke", "stroke-width"},
+    "rect": {"x", "y", "w", "h", "rx", "fill", "stroke", "stroke-width"},
     "line": {"x1", "y1", "x2", "y2", "stroke", "width"},
     "text": {"x", "y", "size", "fill", "weight", "text"},
     "polyline": {"points", "stroke", "width", "fill"},
@@ -360,10 +360,17 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
         if kind not in KINDS:
             raise ActError(f"{oid}: type {kind!r} is not one of {KINDS}")
         if kind == "circle":
+            # The checker accepted a stroke and the builder dropped it, so a stroked ring
+            # rendered as nothing at all. A circle with a stroke and no fill is a ring,
+            # and that is a shape an act asks for.
+            stroke = (f' stroke="{obj["stroke"]}" '
+                      f'stroke-width="{float(obj.get("stroke-width", 2)):.1f}"'
+                      if obj.get("stroke") else "")
+            fill = obj.get("fill", "none" if obj.get("stroke") else ink)
             parts.append(
                 f'<circle id="{oid}" cx="{float(obj.get("x", 0)):.1f}" '
                 f'cy="{float(obj.get("y", 0)):.1f}" r="{float(obj.get("r", 6)):.1f}" '
-                f'fill="{obj.get("fill", ink)}" opacity="0"/>')
+                f'fill="{fill}"{stroke} opacity="0"/>')
         elif kind == "line":
             parts.append(
                 f'<line id="{oid}" x1="{float(obj.get("x1", 0)):.1f}" '
@@ -388,7 +395,8 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
                 f'y="{float(obj.get("y", 0)):.1f}" width="{float(obj.get("w", 100)):.1f}" '
                 f'height="{float(obj.get("h", 100)):.1f}" rx="{float(obj.get("rx", 0)):.1f}" '
                 f'fill="{obj.get("fill", accent)}"'
-                + (f' stroke="{obj["stroke"]}" stroke-width="{float(obj.get("width", 2)):.1f}"'
+                + (f' stroke="{obj["stroke"]}" '
+                   f'stroke-width="{float(obj.get("stroke-width", 2)):.1f}"'
                    if obj.get("stroke") else "")
                 + ' opacity="0"/>')
         else:
@@ -469,6 +477,15 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
   // A property as a track: piecewise, eased, clamped at both ends.
   function trackAt(track, t, fallback) {{
     if (!track || !track.length) return fallback;
+    // A word or a colour does not interpolate: it changes at a keyframe's own time. The
+    // midpoint rule put a cut between two keys - keys at 0.0 and 2.9 changed at 1.45 -
+    // and two keys at one instant landed a frame late, so a cut could not land on a
+    // spoken word.
+    if (typeof track[0][1] !== 'number') {{
+      let value = track[0][1];
+      for (let i = 0; i < track.length; i += 1) if (t >= track[i][0]) value = track[i][1];
+      return value;
+    }}
     if (t <= track[0][0]) return track[0][1];
     for (let i = 0; i < track.length - 1; i += 1) {{
       const t0 = track[i][0], v0 = track[i][1], t1 = track[i + 1][0], v1 = track[i + 1][1];
@@ -550,7 +567,12 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
     for (const obj of OBJECTS) {{
       const el_ = document.getElementById(obj.id);
       if (!el_) continue;
-      const born = obj.born ?? 0, dies = obj.dies ?? DURATION;      let p = Math.min(1, Math.max(0, (t - born) / RAMP));
+      const born = obj.born ?? 0, dies = obj.dies ?? DURATION;
+      // The first rule of the grammar is that the object exists at frame one. A fade-in
+      // on an object born at 0.0 made it invisible in the frame the act opens on, which
+      // is a trap: the default did the opposite of the rule. A fade is still available,
+      // but only by asking for one with a later birth.
+      let p = born <= 0 ? 1 : Math.min(1, Math.max(0, (t - born) / RAMP));
       p = p * p * (3 - 2 * p);
       if (t >= dies) p = 0;
       el_.setAttribute('opacity', p.toFixed(3));

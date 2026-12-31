@@ -481,3 +481,37 @@ class HardCutTests(unittest.TestCase):
         spec["objects"][0]["x"] = move
         act = expand(spec, self._narration())
         self.assertEqual(act["objects"][0]["keys"]["x"], [[0.0, 0.0], [1.0, 40.0]])
+
+
+class MemberFilterTests(unittest.TestCase):
+    """The nested filter is named for what it filters, and the old name still works."""
+
+    def _spec(self, **extra) -> dict:
+        collection = {"repeat": {"count": "cols"}, "as": "col", "rows": 4, "as_row": "row"}
+        collection.update(extra)
+        return {"spec_version": 2, "id": "s",
+                "data": {"cols": 3},
+                "provenance": {"cols": {"class": "synthetic", "locator": "t"}},
+                "timing": {"lead_s": 0.0, "fps": 30, "dwell_s": {}},
+                "collections": {"cells": collection},
+                "camera": [{"t": 0, "x": 0, "y": 0, "zoom": 1}],
+                "objects": [{"id": "c_{col}_{row}", "kind": "circle", "in": "cells",
+                             "x": "col", "y": "row", "r": 2, "source": "c"}]}
+
+    def _narration(self):
+        return {"scenes": [{"id": "a01", "text": "one", "speech_s": 1.0,
+                            "words": [{"word": "one", "start_s": 0.0, "end_s": 1.0}]}]}
+
+    def test_where_member_filters_the_nested_members(self):
+        act = expand(self._spec(where_member="row == 2"), self._narration())
+        self.assertEqual(len(act["objects"]), 3)
+        self.assertEqual(sorted(o["id"] for o in act["objects"]), ["c_0_2", "c_1_2", "c_2_2"])
+
+    def test_where_row_is_still_the_same_filter(self):
+        act = expand(self._spec(where_row="row == 2"), self._narration())
+        self.assertEqual(sorted(o["id"] for o in act["objects"]), ["c_0_2", "c_1_2", "c_2_2"])
+
+    def test_declaring_both_names_refuses(self):
+        with self.assertRaises(SpecError) as caught:
+            expand(self._spec(where_row="row == 1", where_member="row == 2"), self._narration())
+        self.assertIn("where_row is an alias", str(caught.exception))
