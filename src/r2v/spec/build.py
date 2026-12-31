@@ -86,7 +86,12 @@ def evaluate(expression: str, names: dict):
         if isinstance(node, ast.IfExp):
             return walk(node.body) if walk(node.test) else walk(node.orelse)
         if isinstance(node, ast.Subscript):
-            return walk(node.value)[walk(node.slice)]
+            container, index = walk(node.value), walk(node.slice)
+            try:
+                return container[index]
+            except (IndexError, KeyError, TypeError):
+                raise SpecError(f"{expression!r} asks for {index!r} of {container!r}, which has "
+                                f"no such element") from None
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
             name = node.func.id
             args = [walk(arg) for arg in node.args]
@@ -157,10 +162,31 @@ def _collection(spec: dict, name: str, names: dict) -> list[dict]:
     else:
         raise SpecError(f"collection {name!r} has neither repeat nor over")
     alias = entry.get("as", "item")
+    pair = entry.get("as_pair")
+    if pair is not None and (not isinstance(pair, list) or len(pair) != 2
+                             or not all(isinstance(name, str) and name for name in pair)):
+        raise SpecError(f"collection {name!r}: as_pair takes two names, one for each number of "
+                        f"a pair, and got {pair!r}")
     contexts = []
     for item in items:
         context = {alias: item["index"], alias + "_value": item.get("value"),
                    alias + "_index": item["index"]}
+        if pair is not None:
+            # A scatter's points are two numbers in one row. The shape binds scalars, so
+            # the row is split into two names here rather than reached for with an index
+            # at every use.
+            member = item.get("value")
+            if not isinstance(member, (list, tuple)) or len(member) != len(pair):
+                raise SpecError(
+                    f"collection {name!r}: as_pair names {pair[0]!r} and {pair[1]!r}, so every "
+                    f"member has to be a pair of two numbers. Member {item['index']} is "
+                    f"{member!r}.")
+            for position, field in enumerate(pair):
+                if not isinstance(member[position], (int, float)):
+                    raise SpecError(
+                        f"collection {name!r}: member {item['index']}[{position}] is "
+                        f"{member[position]!r}, which is not a number, so {field!r} has no value")
+                context[field] = member[position]
         if entry.get("where"):
             if not evaluate(entry["where"], {**names, **context}):
                 continue
