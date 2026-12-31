@@ -153,11 +153,18 @@ def _collection(spec: dict, name: str, names: dict) -> list[dict]:
             rows = int(evaluate(entry["rows"], {**names, **context}))
             for row in range(rows):
                 row_context = {**context, row_alias: row}
-                # A row filter is a different question from a column filter: "the row
-                # that comes round and meets itself" is one row of ninety-seven, not one
-                # cell of nine thousand.
-                if entry.get("where_row") and not evaluate(entry["where_row"],
-                                                           {**names, **row_context}):
+                # A member filter is a different question from a collection filter: "the
+                # row that comes round and meets itself" is one row of ninety-seven, not
+                # one cell of nine thousand. It is named for what it filters - the members
+                # of the nested collection, with both aliases in scope - because
+                # "where_row" read like "filter a row" and every reader had to work that
+                # out before they could use it. where_row is kept as an alias.
+                if entry.get("where_member") is not None and entry.get("where_row") is not None:
+                    raise SpecError(f"collection {name!r} has both where_member and where_row; "
+                                    f"they are the same filter, so declare one. where_row is an "
+                                    f"alias for where_member.")
+                member_filter = entry.get("where_member", entry.get("where_row"))
+                if member_filter and not evaluate(member_filter, {**names, **row_context}):
                     continue
                 contexts.append(row_context)
         else:

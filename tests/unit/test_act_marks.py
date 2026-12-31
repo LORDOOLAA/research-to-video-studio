@@ -78,3 +78,28 @@ class MarkContrastTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StrokeTests(unittest.TestCase):
+    """A stroked circle is a ring: the checker accepts it, so the page must draw it."""
+
+    def test_a_stroked_circle_is_emitted_with_its_stroke(self):
+        from r2v.adapters.act import build_act_page, source_hash
+        from r2v.core.config import DEFAULTS
+
+        def obj(**kw):
+            kw["source"] = kw["id"]
+            kw["source_sha256"] = source_hash(kw["source"])
+            return kw
+
+        act = {"id": "ring", "duration_s": 2.0, "world": {"width": 400, "height": 300},
+               "palette": {"ground": "#000000"},
+               "scenes": [{"id": "s1", "start_s": 0.0, "end_s": 2.0, "frames": 60}],
+               "camera": [{"t": 0.0, "x": 0, "y": 0, "zoom": 1.0}],
+               "narration": {"scenes": []},
+               "objects": [obj(id="ring", type="circle", x=0, y=0, r=20, fill="none",
+                               stroke="#C8761E", **{"stroke-width": 6})]}
+        page, _ = build_act_page(act, DEFAULTS["identity"], 400, 300)
+        self.assertIn('stroke="#C8761E"', page)
+        self.assertIn('fill="none"', page)
+        self.assertIn('stroke-width="6.0"', page)
