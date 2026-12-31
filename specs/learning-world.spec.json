@@ -1,0 +1,118 @@
+{
+  "spec_version": 1,
+  "id": "learning-world",
+  "title": "The lit frontier of a table is the accuracy curve",
+  "world": {"width": 2400, "height": 1500},
+  "grid": {"x": 300, "bottom": 1240, "cell": 70, "gap": 12},
+  "palette": {"ink": "#1B1B19", "dim": "#6B6459", "accent": "#C2452D", "ground": "#F4F1EA"},
+  "data": {
+    "heights": [6, 6, 6, 6, 6, 7, 8, 9, 10, 11, 11, 12, 12, 12],
+    "rows": 12,
+    "synthetic": true,
+    "note": "how many cells are lit in each column; a logistic curve sampled at 14 steps, not a training log"
+  },
+  "timing": {"lead_s": 0.4, "fps": 30, "dwell_s": {"a01": 1.32, "a02": 1.18, "a03": 1.40}},
+  "ideas": {"a01": "the plateau", "a02": "the frontier moves", "a03": "the curve is the edge"},
+  "behaviours": {
+    "cells_lit": {"kind": "live_count", "id_prefix": "cell_", "rule": "a counter equals what is on screen"}
+  },
+  "derived": {
+    "plateau": {"kind": "plateau", "over": "heights"}
+  },
+  "collections": {
+    "columns": {"over": "heights", "as": "col"},
+    "plateau_columns": {"over": "heights", "as": "col", "where": "heights[col] == heights[0]"},
+    "climb_columns": {"over": "heights", "as": "col", "where": "col > plateau"},
+    "cells": {"over": "heights", "as": "col", "rows": "heights[col]", "as_row": "row"},
+    "cells_plateau": {"over": "heights", "as": "col", "rows": "heights[col]", "as_row": "row", "where": "col <= plateau"},
+    "cells_climb": {"over": "heights", "as": "col", "rows": "heights[col]", "as_row": "row", "where": "col > plateau"},
+    "points": {"over": "heights", "as": "col"},
+    "points_plateau": {"over": "heights", "as": "col", "where": "col <= plateau"},
+    "points_climb": {"over": "heights", "as": "col", "where": "col > plateau"},
+    "segments_plateau": {"over": "heights", "as": "col", "where": "col <= plateau and col > 0"},
+    "segments_climb": {"over": "heights", "as": "col", "where": "col > plateau"}
+  },
+  "objects": [
+    {
+      "id": "cell_{col}_{row}", "kind": "rect", "in": "cells_plateau",
+      "x": "grid.x + col * (grid.cell + grid.gap)",
+      "y": "grid.bottom - (row + 1) * (grid.cell + grid.gap)",
+      "w": "grid.cell", "h": "grid.cell", "rx": 6, "fill": "palette.accent",
+      "stagger": {"from": "0.30", "to": "cue('a01', 'most') - 0.2", "stagger_by": "col"},
+      "source": "cell {col},{row}"
+    },
+    {
+      "id": "cell_{col}_{row}", "kind": "rect", "in": "cells_climb",
+      "x": "grid.x + col * (grid.cell + grid.gap)",
+      "y": "grid.bottom - (row + 1) * (grid.cell + grid.gap)",
+      "w": "grid.cell", "h": "grid.cell", "rx": 6, "fill": "palette.accent",
+      "stagger": {"from": "cue('a02', 'move')", "to": "cue('a03', 'curve') - 0.25", "stagger_by": "col"},
+      "source": "cell {col},{row}"
+    },
+    {
+      "id": "fp_{col}", "kind": "circle", "in": "points_plateau",
+      "x": "grid.x + col * (grid.cell + grid.gap) + grid.cell / 2",
+      "y": "grid.bottom - heights[col] * (grid.cell + grid.gap)",
+      "r": 9, "fill": "palette.ink",
+      "from_r": 9, "to_r": 19,
+      "from_at": "cue('a03', 'curve')", "to_at": "min(duration, cue('a03', 'curve') + 1.2)",
+      "stagger": {"from": "0.30", "to": "cue('a01', 'most') - 0.2"},
+      "source": "frontier point {col}"
+    },
+    {
+      "id": "fp_{col}", "kind": "circle", "in": "points_climb",
+      "x": "grid.x + col * (grid.cell + grid.gap) + grid.cell / 2",
+      "y": "grid.bottom - heights[col] * (grid.cell + grid.gap)",
+      "r": 9, "fill": "palette.ink",
+      "from_r": 9, "to_r": 19,
+      "from_at": "cue('a03', 'curve')", "to_at": "min(duration, cue('a03', 'curve') + 1.2)",
+      "stagger": {"from": "cue('a02', 'move')", "to": "cue('a03', 'curve') - 0.25"},
+      "source": "frontier point {col}"
+    },
+    {
+      "id": "fs_{col}", "kind": "line", "in": "segments_plateau",
+      "x1": "grid.x + (col - 1) * (grid.cell + grid.gap) + grid.cell / 2",
+      "y1": "grid.bottom - heights[col - 1] * (grid.cell + grid.gap)",
+      "x2": "grid.x + col * (grid.cell + grid.gap) + grid.cell / 2",
+      "y2": "grid.bottom - heights[col] * (grid.cell + grid.gap)",
+      "stroke": "palette.ink", "width": 5, "opacity": 0.9,
+      "from_width": 5, "to_width": 9,
+      "from_at": "cue('a03', 'curve')", "to_at": "min(duration, cue('a03', 'curve') + 1.2)",
+      "stagger": {"from": "0.30", "to": "cue('a01', 'most') - 0.2"},
+      "source": "frontier segment {col}"
+    },
+    {
+      "id": "fs_{col}", "kind": "line", "in": "segments_climb",
+      "x1": "grid.x + (col - 1) * (grid.cell + grid.gap) + grid.cell / 2",
+      "y1": "grid.bottom - heights[col - 1] * (grid.cell + grid.gap)",
+      "x2": "grid.x + col * (grid.cell + grid.gap) + grid.cell / 2",
+      "y2": "grid.bottom - heights[col] * (grid.cell + grid.gap)",
+      "stroke": "palette.ink", "width": 5, "opacity": 0.9,
+      "from_width": 5, "to_width": 9,
+      "from_at": "cue('a03', 'curve')", "to_at": "min(duration, cue('a03', 'curve') + 1.2)",
+      "stagger": {"from": "cue('a02', 'move')", "to": "cue('a03', 'curve') - 0.25"},
+      "source": "frontier segment {col}"
+    },
+    {
+      "id": "count_{col}", "kind": "text", "in": "columns",
+      "x": 1450, "y": 1000, "size": 76, "fill": "palette.ink", "weight": "600",
+      "space": "screen", "live_count_of": "cells_lit",
+      "stagger": {"from": "0.30", "to": "cue('a01', 'most') - 0.2"},
+      "source": "counter at column {col}"
+    },
+    {
+      "id": "unit_{col}", "kind": "text", "in": "columns",
+      "x": 1680, "y": 988, "size": 28, "fill": "palette.dim", "text": "cells lit",
+      "space": "screen",
+      "stagger": {"from": "0.30", "to": "cue('a01', 'most') - 0.2"},
+      "source": "counter unit {col}"
+    }
+  ],
+  "camera": [
+    {"t": 0.0, "x": 1150, "y": 780, "zoom": 0.86},
+    {"t": "cue('a02', 'move')", "x": 1180, "y": 760, "zoom": 0.86},
+    {"t_word": "curve", "scene": "a03", "x": 1180, "y": 760, "zoom": 0.88},
+    {"t": "min(duration, cue('a03', 'curve') + 1.2)", "x": 1170, "y": 760, "zoom": 0.87},
+    {"t": "duration", "x": 1170, "y": 760, "zoom": 0.86}
+  ]
+}

@@ -1,0 +1,360 @@
+"""A scene as a declaration: collections, bindings, derived forms.
+
+The point of this module is arithmetic. Almost all of a hand-written act is
+arithmetic over collections - column heights, cell coordinates, stagger times, which
+cell belongs to which column - and arithmetic typed per scene is arithmetic typed
+wrong. Here it is written once, in the spec, as a name.
+
+Three ideas, and nothing else:
+
+* **A collection** is a list of contexts: ``{"repeat": {"count": 14}, "as": "col"}``
+  or ``{"over": "heights", "as": "col"}``. An object template with ``in: cells`` is
+  expanded once per context.
+* **A binding** is a string expression evaluated in a namespace of numbers, data and
+  other bindings: ``"grid.x + col * (grid.cell + grid.gap)"``. The evaluator accepts
+  arithmetic and a handful of pure functions, and refuses everything else - there are
+  no statements, no control flow and no imports, so a spec cannot carry code.
+* **A derived form** is a named list computed from a collection or the data:
+  ``boundary`` (the top of each column), ``running_total``, ``prefix``. These are the
+  shapes that would otherwise be a loop in a builder.
+
+Timing is not declared. The spec carries the narration artifact and a policy - lead,
+dwell, frames per second, fade - and the clock is derived from the measured read, so
+re-recording the voice re-times the act.
+"""
+from __future__ import annotations
+
+import ast
+import hashlib
+import operator
+from pathlib import Path
+
+SPEC_VERSION = 1
+
+
+class SpecError(RuntimeError):
+    """A spec that cannot be expanded, with the field that is wrong."""
+
+
+_BINOPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
+           ast.Div: operator.truediv, ast.FloorDiv: operator.floordiv,
+           ast.Mod: operator.mod, ast.Pow: operator.pow}
+_CMPOPS = {ast.Lt: operator.lt, ast.LtE: operator.le, ast.Gt: operator.gt,
+           ast.GtE: operator.ge, ast.Eq: operator.eq, ast.NotEq: operator.ne}
+_FUNCS = {"round": round, "min": min, "max": max, "abs": abs, "len": len,
+          "int": int, "float": float, "str": str}
+
+
+def evaluate(expression: str, names: dict):
+    """Evaluate a binding. Arithmetic, comparisons and pure functions only."""
+    try:
+        tree = ast.parse(str(expression), mode="eval")
+    except SyntaxError as error:
+        raise SpecError(f"{expression!r} is not an expression: {error.msg}") from None
+
+    def walk(node):
+        if isinstance(node, ast.Expression):
+            return walk(node.body)
+        if isinstance(node, ast.Constant):
+            return node.value
+        if isinstance(node, ast.Name):
+            if node.id not in names:
+                raise SpecError(f"{expression!r} names {node.id!r}, which is not defined")
+            return names[node.id]
+        if isinstance(node, ast.BinOp) and type(node.op) in _BINOPS:
+            return _BINOPS[type(node.op)](walk(node.left), walk(node.right))
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
+            value = walk(node.operand)
+            return -value if isinstance(node.op, ast.USub) else value
+        if isinstance(node, ast.BoolOp):
+            values = [walk(value) for value in node.values]
+            return all(values) if isinstance(node.op, ast.And) else any(values)
+        if isinstance(node, ast.Compare):
+            left = walk(node.left)
+            for op, comparator in zip(node.ops, node.comparators):
+                right = walk(comparator)
+                if type(op) not in _CMPOPS or not _CMPOPS[type(op)](left, right):
+                    return False
+                left = right
+            return True
+        if isinstance(node, ast.IfExp):
+            return walk(node.body) if walk(node.test) else walk(node.orelse)
+        if isinstance(node, ast.Subscript):
+            return walk(node.value)[walk(node.slice)]
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            name = node.func.id
+            args = [walk(arg) for arg in node.args]
+            if node.keywords:
+                raise SpecError(f"{expression!r} passes keyword arguments, which a spec may not")
+            if name in _FUNCS:
+                return _FUNCS[name](*args)
+            # The builder may supply a few named functions of its own - cue and word -
+            # and they are the only other callables an expression can reach.
+            supplied = names.get(name)
+            if callable(supplied):
+                return supplied(*args)
+            raise SpecError(f"{expression!r} calls {name!r}, which is not allowed")
+        if isinstance(node, ast.Attribute):
+            return walk(node.value)[node.attr] if isinstance(walk(node.value), dict) else getattr(walk(node.value), node.attr)
+        raise SpecError(f"{expression!r} uses {type(node).__name__}, which a spec may not")
+
+    return walk(tree)
+
+
+def is_binding(value: str, names: dict) -> bool:
+    """A string is a binding only if it parses and mentions a name we know.
+
+    Without this, every literal string in a spec - "screen", "600", "cells lit" -
+    would be evaluated as an expression, and a spec would need quoting rules that a
+    non-programmer should never have to learn.
+    """
+    try:
+        tree = ast.parse(str(value), mode="eval")
+    except SyntaxError:
+        return False
+    return any(isinstance(node, ast.Name) and node.id in names for node in ast.walk(tree))
+
+
+def _interpolate(text: str, context: dict) -> str:
+    out = str(text)
+    for key, value in context.items():
+        out = out.replace("{" + key + "}", str(value))
+    return out
+
+
+def _collection(spec: dict, name: str, names: dict) -> list[dict]:
+    entry = spec["collections"][name]
+    if "repeat" in entry:
+        count = int(evaluate(entry["repeat"]["count"], names))
+        items = [{"index": index} for index in range(count)]
+    elif "over" in entry:
+        source = names[entry["over"]]
+        items = [{"index": index, "value": value} for index, value in enumerate(source)]
+    else:
+        raise SpecError(f"collection {name!r} has neither repeat nor over")
+    alias = entry.get("as", "item")
+    contexts = []
+    for item in items:
+        context = {alias: item["index"], alias + "_value": item.get("value"),
+                   alias + "_index": item["index"]}
+        if entry.get("where"):
+            if not evaluate(entry["where"], {**names, **context}):
+                continue
+        # A collection of collections: "one cell per row of each column" is the shape
+        # that otherwise forces a nested loop into a builder.
+        if entry.get("rows"):
+            row_alias = entry.get("as_row", "row")
+            rows = int(evaluate(entry["rows"], {**names, **context}))
+            for row in range(rows):
+                contexts.append({**context, row_alias: row})
+        else:
+            contexts.append(context)
+    return contexts
+
+
+def _derived(spec: dict, names: dict) -> dict:
+    """Named lists: the shapes that would otherwise be a loop in a builder."""
+    out: dict = {}
+    for name, entry in (spec.get("derived") or {}).items():
+        kind = entry.get("kind")
+        alias = entry.get("as", "i")
+        source = entry.get("over")
+        scope = {**names, **out}
+        if source and source in scope and isinstance(scope[source], list):
+            # "over" may name the data itself: a derived form over a column of numbers
+            # is the common case, and it does not need a collection declared for it.
+            alias = entry.get("as", "i")
+            contexts = [{alias: index, alias + "_value": value, alias + "_index": index}
+                        for index, value in enumerate(scope[source])]
+        else:
+            contexts = _collection(spec, source, scope) if source else []
+        if kind == "each":
+            out[name] = [evaluate(entry["value"], {**names, **out, **context}) for context in contexts]
+        elif kind == "running_total":
+            total, values = 0, []
+            for context in contexts:
+                total += int(evaluate(entry["value"], {**names, **out, **context}))
+                values.append(total)
+            out[name] = values
+        elif kind == "plateau":
+            # The index of the last item whose value equals the first: "how long the
+            # flat part lasts" is a shape a builder computes by hand today.
+            values = names[entry["over"]]
+            last = 0
+            for index, value in enumerate(values):
+                if value == values[0]:
+                    last = index
+            out[name] = last
+        elif kind == "count":
+            out[name] = len(contexts)
+        else:
+            raise SpecError(f"derived form {name!r} has unknown kind {kind!r}")
+    return out
+
+
+def _timing(spec: dict, narration: dict) -> dict:
+    """Scene windows from the measured read, quantised to frames."""
+    from ..adapters.clock import build_clock
+
+    policy = spec.get("timing") or {}
+    lead = float(policy.get("lead_s", 0.4))
+    fps = float(policy.get("fps", 30))
+    scenes, at = [], 0.0
+    for segment in narration.get("scenes") or []:
+        dwell = float((policy.get("dwell_s") or {}).get(segment["id"], 1.0))
+        speech = float(segment.get("speech_s") or 0.0)
+        frames = int(round((lead + speech + dwell) * fps))
+        scenes.append({"id": segment["id"], "start_s": round(at, 4),
+                       "end_s": round(at + frames / fps, 4), "frames": frames,
+                       "lead_s": lead, "speech_s": speech, "text": segment.get("text", ""),
+                       "words": segment.get("words") or []})
+        at += frames / fps
+    plan = {"scenes": scenes, "duration_s": round(at, 4), "fps": fps}
+    act = {"duration_s": plan["duration_s"],
+           "scenes": [{"id": s["id"], "start_s": s["start_s"], "end_s": s["end_s"]} for s in scenes]}
+    plan["clock"] = build_clock({"scenes": [{"id": s["id"], "text": s["text"], "words": s["words"]}
+                                            for s in scenes]}, act)
+    return plan
+
+
+def word_time(plan: dict, scene_id: str, word: str) -> float:
+    for scene in plan["scenes"]:
+        if scene["id"] != scene_id:
+            continue
+        for entry in scene["words"]:
+            if entry["word"] == word:
+                return round(scene["start_s"] + scene["lead_s"] + float(entry["start_s"]), 3)
+    raise SpecError(f"{word!r} is not spoken in {scene_id}")
+
+
+def expand(spec: dict, narration: dict) -> dict:
+    """Turn a declaration into an act, with every number resolved."""
+    from ..adapters.act import FADE_S, cue_onset, source_hash
+
+    if int(spec.get("spec_version", 0)) != SPEC_VERSION:
+        raise SpecError(f"spec_version {spec.get('spec_version')!r} is not {SPEC_VERSION}")
+    plan = _timing(spec, narration)
+    duration = plan["duration_s"]
+    fps = plan["fps"]
+
+    names: dict = {"data": spec.get("data") or {}, "grid": spec.get("grid") or {},
+                   "palette": spec.get("palette") or {}, "duration": duration, "fps": fps,
+                   "fade": FADE_S, "cue": lambda scene, word: cue_onset(word_time(plan, scene, word)),
+                   "word": lambda scene, word: word_time(plan, scene, word),
+                   "scenes": {scene["id"]: scene for scene in plan["scenes"]}}
+    # Data is flattened into the namespace, so a binding says "heights[col]" rather
+    # than "data.heights[col]": the shortest readable form wins.
+    names.update(spec.get("data") or {})
+    names.update(_derived(spec, names))
+
+    objects: list[dict] = []
+    for name in (spec.get("collections") or {}):
+        names[name] = None  # declared, expanded on demand below
+    for template in spec.get("objects") or []:
+        contexts = _collection(spec, template["in"], {**names}) if template.get("in") else [{}]
+        total = len(contexts)
+        # A stagger can follow the collection or a group inside it: a column of cells
+        # arrives together, so the stagger is over columns, not over cells.
+        by = (template.get("stagger") or {}).get("stagger_by")
+        if by:
+            order: list = []
+            for context in contexts:
+                value = context.get(by)
+                if value not in order:
+                    order.append(value)
+            rank = {value: index for index, value in enumerate(order)}
+            for context in contexts:
+                index = rank[context[by]]
+                scope = {**names, **context, "position": index, "count": len(order),
+                         "fraction": (index / (len(order) - 1)) if len(order) > 1 else 0.0}
+                objects.append(_object(template, scope, plan, duration))
+            continue
+        for position, context in enumerate(contexts):
+            scope = {**names, **context, "position": position, "count": total,
+                     "fraction": (position / (total - 1)) if total > 1 else 0.0}
+            try:
+                obj = _object(template, scope, plan, duration)
+            except SpecError as error:
+                raise SpecError(f"{template.get('id', '?')}: {error}") from None
+            objects.append(obj)
+
+    # Behaviours are resolved once the whole act exists, because a live count is a
+    # fact about other objects: "cells lit" is the number of cells that exist now.
+    behaviours = (spec.get("behaviours") or {})
+    for obj in objects:
+        name = obj.pop("_live_of", None)
+        if not name:
+            continue
+        rule = behaviours.get(name)
+        if rule is None or rule.get("kind") != "live_count":
+            raise SpecError(f"{obj['id']}: live_count_of {name!r} is not a declared behaviour")
+        prefix = rule.get("id_prefix", "")
+        obj["text"] = str(sum(1 for other in objects
+                              if other["id"].startswith(prefix) and other.get("born", 0) <= obj["born"] + 1e-6))
+    act = {
+        "id": spec["id"], "duration_s": duration,
+        "world": spec.get("world") or {"width": 2400, "height": 1500},
+        "synthetic_data": bool((spec.get("data") or {}).get("synthetic", False)),
+        "scenes": [{"id": scene["id"], "start_s": scene["start_s"], "end_s": scene["end_s"],
+                    "idea": (spec.get("ideas") or {}).get(scene["id"], ""), "frames": scene["frames"]}
+                   for scene in plan["scenes"]],
+        "camera": _camera(spec, names, plan, duration),
+        "narration": {"scenes": [{"id": s["id"], "text": s["text"], "words": s["words"]}
+                                 for s in plan["scenes"]]},
+        "objects": objects,
+    }
+    return act
+
+
+def _object(template: dict, scope: dict, plan: dict, duration: float) -> dict:
+    from ..adapters.act import source_hash
+
+    obj: dict = {"id": _interpolate(template["id"], scope), "type": template["kind"]}
+    for key, value in template.items():
+        if key in ("id", "kind", "in", "born", "dies", "source", "live_count_of"):
+            continue
+        obj[key] = evaluate(value, scope) if isinstance(value, str) and is_binding(value, scope) else value
+    if template.get("stagger"):
+        # "born between this moment and that moment" is how a group arrives; the
+        # windows are usually words, so a re-recorded read moves the whole group.
+        start = evaluate(template["stagger"]["from"], scope)
+        end = evaluate(template["stagger"]["to"], scope)
+        share = scope["position"] / (scope["count"] - 1) if scope["count"] > 1 else 0.0
+        obj["born"] = round(start + share * (end - start), 3)
+    else:
+        born = template.get("born", 0.0)
+        obj["born"] = round(evaluate(born, scope), 3) if isinstance(born, str) else round(float(born), 3)
+    if template.get("dies") is not None:
+        dies = template["dies"]
+        obj["dies"] = round(evaluate(dies, scope), 3) if isinstance(dies, str) else round(float(dies), 3)
+    # A behaviour is named after the rule it enforces, so a reader of the spec learns
+    # the rule by reading the scene: this counter shows the number of cells that exist
+    # at this moment, which is what is on screen, rather than a number computed ahead.
+    if template.get("live_count_of"):
+        obj["_live_of"] = template["live_count_of"]
+    source = template.get("source") or obj["id"]
+    obj["source"] = _interpolate(source, scope)
+    obj["source_sha256"] = source_hash(obj["source"])
+    return obj
+
+
+def _camera(spec: dict, names: dict, plan: dict, duration: float) -> list[dict]:
+    keys = []
+    for key in spec.get("camera") or []:
+        entry = {}
+        for field, value in key.items():
+            if field == "t_word":
+                entry["t_word"] = value
+                continue
+            if field == "scene":
+                entry["scene"] = value
+                continue
+            entry[field] = evaluate(value, names) if isinstance(value, str) and is_binding(value, names) else value
+        keys.append(entry)
+    return keys
+
+
+def load(path: str | Path) -> dict:
+    import json
+
+    return json.loads(Path(path).read_text())
