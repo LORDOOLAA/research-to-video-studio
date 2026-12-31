@@ -161,3 +161,18 @@ narration): **472 of 595 frames agree within 1/255 mean difference.** The first 
 that differs is 12.70 s and the last is 17.57 s - the climb window, and nowhere else -
 with a worst mean difference of 3.40/255 (1.3%) at 16.40 s. That is the stagger defect
 and nothing else: the pictures agree everywhere the defect does not reach.
+
+## Next (queued, in this order)
+
+1. **The related-list check.** Where a declaration relates two lists - cues to points,
+   members to axis values - the relation must be checked. The descent scene declared
+   fourteen word-keyed positions for a curve of twelve points, so the weight left its own
+   path at the end and nothing noticed: a follower with more keyframes than there are
+   things to follow is not obviously wrong. A follower must have one keyframe per point
+   and no more, and the refusal says how many of each it found.
+2. **A polyline says whether its points are shape or data.** The loss curve's points are
+   the loss values, so they encode a claim; they are exempt from the ledger rule only
+   because they sit on a property that is usually geometry. Shape needs no ledger row -
+   borders, arrows, rules. Data must be derived from traced data or name a claim, like any
+   other figure. One field, checkable, and the exemption becomes a decision the
+   declaration makes rather than one the format assumes.
