@@ -245,3 +245,41 @@ class PolylineTests(unittest.TestCase):
         page, _ = build_act_page(act, DEFAULTS["identity"], 1920, 1080)
         self.assertIn("#E8E6E1", page)
         self.assertIn("#0C1014", page)
+
+
+class FollowerTests(unittest.TestCase):
+    def _spec(self, keys: int, points: int) -> dict:
+        return {
+            "spec_version": 2, "id": "s",
+            "data": {"loss": [1.0 - 0.1 * i for i in range(points)]},
+            "provenance": {"loss": {"class": "synthetic", "locator": "test"}},
+            "timing": {"lead_s": 0.0, "fps": 30, "dwell_s": {}},
+            "collections": {"steps": {"over": "loss", "as": "i"}},
+            "objects": [
+                {"id": "curve", "kind": "polyline", "in": "steps",
+                 "x": "i * 100", "y": "loss[i] * 100", "stroke": "#FFFFFF", "source": "curve"},
+                {"id": "ball", "kind": "circle", "r": 5, "follows": "curve",
+                 "x": {"keys": [{"t": i, "v": i * 100} for i in range(keys)]},
+                 "y": {"keys": [{"t": i, "v": i * 10} for i in range(keys)]},
+                 "source": "ball"},
+            ],
+        }
+
+    def _narration(self):
+        return {"scenes": [{"id": "a01", "text": "one", "speech_s": 1.0,
+                            "words": [{"word": "one", "start_s": 0.0, "end_s": 1.0}]}]}
+
+    def test_one_keyframe_per_point_passes(self):
+        act = expand(self._spec(keys=5, points=5), self._narration())
+        self.assertEqual(len(act["objects"]), 2)
+
+    def test_more_keyframes_than_points_refuses_and_says_both_counts(self):
+        with self.assertRaises(SpecError) as caught:
+            expand(self._spec(keys=7, points=5), self._narration())
+        message = str(caught.exception)
+        self.assertIn("7 keyframes", message)
+        self.assertIn("5 points", message)
+
+    def test_fewer_keyframes_than_points_refuses_too(self):
+        with self.assertRaises(SpecError):
+            expand(self._spec(keys=3, points=5), self._narration())

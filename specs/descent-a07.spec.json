@@ -106,15 +106,6 @@
           {
             "t": "cue('a07', 'makes')",
             "v": "1668"
-          },
-          {
-            "t": "cue('a07', 'the')",
-            "v": "1668",
-            "occurrence": 2
-          },
-          {
-            "t": "cue('a07', 'loss')",
-            "v": "1668"
           }
         ]
       },
@@ -167,20 +158,12 @@
           {
             "t": "cue('a07', 'makes')",
             "v": "352.2"
-          },
-          {
-            "t": "cue('a07', 'the')",
-            "v": "352.2",
-            "occurrence": 2
-          },
-          {
-            "t": "cue('a07', 'loss')",
-            "v": "352.2"
           }
         ]
       },
       "source": "the weight, at each step",
-      "stroke": "palette.accent"
+      "stroke": "palette.accent",
+      "follows": "curve"
     },
     {
       "id": "trail_{i}",

@@ -308,6 +308,39 @@ def check_literals(spec: dict) -> list[str]:
     return problems
 
 
+def check_followers(objects: list[dict]) -> list[str]:
+    """A thing that follows another must have one keyframe per thing to follow.
+
+    The descent declared fourteen word-keyed positions for a curve of twelve points, so
+    the weight walked past the end of its own path and nothing noticed: a follower with
+    more keyframes than there are things to follow is not obviously wrong to read.
+    """
+    by_id = {obj["id"]: obj for obj in objects}
+    problems = []
+    for obj in objects:
+        target_id = obj.get("_follows")
+        if not target_id:
+            continue
+        target = by_id.get(target_id)
+        if target is None:
+            problems.append(f"{obj['id']}: follows {target_id!r}, which is not an object in this act")
+            continue
+        points = len(target.get("points") or [])
+        if not points:
+            problems.append(f"{obj['id']}: follows {target_id!r}, which has no points to follow")
+            continue
+        keys = obj.get("keys") or {}
+        for prop in ("x", "y"):
+            track = keys.get(prop)
+            if not track:
+                continue
+            if len(track) != points:
+                problems.append(
+                    f"{obj['id']}: {len(track)} keyframes on {prop} following {target_id!r}, "
+                    f"which has {points} points - a follower has one keyframe per point and no more")
+    return problems
+
+
 def check_data_is_used(spec: dict) -> list[str]:
     """Data that a scene declares and never reads is data the scene has drifted from."""
     import json as _json
@@ -532,9 +565,13 @@ def expand(spec: dict, narration: dict) -> dict:
             obj["text"] = rule.get("format", "{value}").format(value=value)
         else:
             raise SpecError(f"{obj['id']}: behaviour {name!r} has unknown kind {rule.get('kind')!r}")
+    problems = check_followers(objects)
+    if problems:
+        raise SpecError("the spec's followers do not match what they follow:\n  "
+                        + "\n  ".join(problems))
     # Spec-only bookkeeping leaves once the behaviours have read it.
     for obj in objects:
-        for key in ("_run", "_collection", "in", "stagger", "run", "dies_next",
+        for key in ("_run", "_collection", "_follows", "in", "stagger", "run", "dies_next",
                     "live_count_of", "follows"):
             obj.pop(key, None)
     act = {
@@ -630,6 +667,8 @@ def _object(template: dict, scope: dict, plan: dict, duration: float) -> dict:
     # at this moment, which is what is on screen, rather than a number computed ahead.
     if template.get("live_count_of"):
         obj["_live_of"] = template["live_count_of"]
+    if template.get("follows"):
+        obj["_follows"] = template["follows"]
     if template.get("dies_next"):
         # A run of labels that replaces itself: each one dies when the next in the same
         # run arrives, so one is alive at a time - even when the run is built from two
