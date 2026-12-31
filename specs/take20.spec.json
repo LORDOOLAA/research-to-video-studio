@@ -25,7 +25,8 @@
     "wrap": {
       "start_s": 0.6,
       "end_s": 5.6,
-      "radius_world": 1326
+      "radius_world": 339.64,
+      "span_turns": 1
     },
     "note": "This is the accepted twenty-second take, declared in this shape. What the shape expresses: 9409 dots on a 97 by 97 lattice, their radius, the accent row, and the camera as a 2D pan and zoom path derived from the take's orbit (x and y are the aim point in world units, zoom is 2400 divided by the visible world width). What it does not express, and the reason this file exists: (1) the roll itself. The take deforms the whole collection from a flat sheet to a cylinder of radius 1326 about its own vertical axis, driven by one scalar that runs 0 to 1 between 0.6 s and 5.6 s; there is no collection-level deformation with a time parameter in this shape, and writing it as 9409 keyframed positions would be a different scene, not the same one. (2) The orbit. The take's camera moves in three dimensions around the tube, rising from the sheet's height to 2170 above the top rim and back down; x, y and zoom can reproduce the framing at each keyframe but not the change of viewpoint that reveals the open end, which is the whole point of the middle beat. (3) A row accent. The accent is one of ninety seven rows, 97 dots lit together as a ring; the where clause in the shape filters to a single member, not to a row."
   },
@@ -98,7 +99,8 @@
             "v": 1
           }
         ]
-      }
+      },
+      "span": "wrap['span_turns']"
     }
   },
   "objects": [
@@ -131,42 +133,48 @@
       "x": 1200,
       "y": 750,
       "zoom": 0.9,
-      "elevation": 0.0
+      "elevation": 0.0,
+      "perspective": 1200
     },
     {
       "t": 2.8,
       "x": 1200,
       "y": 750,
       "zoom": 1.1,
-      "elevation": 0.25
+      "elevation": 0.25,
+      "perspective": 1200
     },
     {
       "t": 5.6,
       "x": 1200,
       "y": 750,
       "zoom": 1.2,
-      "elevation": 0.55
+      "elevation": 0.55,
+      "perspective": 1200
     },
     {
       "t": 10.0,
       "x": 1200,
       "y": 750,
       "zoom": 1.0,
-      "elevation": 1.05
+      "elevation": 1.05,
+      "perspective": 1200
     },
     {
       "t": 14.0,
       "x": 1200,
       "y": 750,
       "zoom": 1.1,
-      "elevation": 0.6
+      "elevation": 0.6,
+      "perspective": 1200
     },
     {
       "t": 20.0,
       "x": 1200,
       "y": 750,
       "zoom": 1.6,
-      "elevation": 0.2
+      "elevation": 0.2,
+      "perspective": 1200
     }
   ]
 }

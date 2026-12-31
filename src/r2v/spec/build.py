@@ -318,7 +318,7 @@ def check_literals(spec: dict) -> list[str]:
 DEFORMATIONS = {
     # The closed set. A name here is a deformation the renderer implements; a name that
     # is not here is refused, and so is a parameter the deformation does not take.
-    "wrap": {"axis", "centre", "radius", "amount"},
+    "wrap": {"axis", "centre", "radius", "span", "amount"},
 }
 
 
@@ -334,6 +334,26 @@ def _track(value, scope) -> list[list[float]]:
             round(float(evaluate(amount, scope)), 4) if isinstance(amount, str) and is_binding(amount, scope)
             else (round(float(amount), 4) if isinstance(amount, str) else amount)])
     return points
+
+
+def check_wrap_geometry(name: str, resolved: dict, width: float) -> list[str]:
+    """span, radius and the sheet's width have to agree, or the tube is not the tube.
+
+    The two implementations read "radius 1326" differently and neither complained: one
+    took it as the radius of the arc the sheet bends onto, the other as the size of the
+    finished cylinder. Naming all three quantities is only safe if the build checks they
+    are consistent.
+    """
+    span = float(resolved.get("span", 1.0))
+    radius = float(resolved["radius"])
+    circumference = span * 2.0 * 3.141592653589793 * radius
+    if not width:
+        return []
+    if abs(circumference - width) / width > 0.05:
+        return [f"deformation {name!r}: span {span:g} turn(s) at radius {radius:g} covers "
+                f"{circumference:.1f} of sheet, but the collection is {width:.1f} wide - "
+                f"for a closed tube at this width the radius is {width / (2 * 3.141592653589793):.1f}"]
+    return []
 
 
 def resolve_deformations(spec: dict, names: dict) -> dict:
@@ -623,6 +643,22 @@ def expand(spec: dict, narration: dict) -> dict:
         else:
             raise SpecError(f"{obj['id']}: behaviour {name!r} has unknown kind {rule.get('kind')!r}")
     deformations = resolve_deformations(spec, {**names, **spec.get("data", {})})
+    for name, resolved in deformations.items():
+        if resolved.get("kind") != "wrap":
+            continue
+        members = [obj for obj in objects if obj.get("_deform") == name]
+        if not members:
+            continue
+        xs = [float(obj.get("x", 0)) for obj in members if isinstance(obj.get("x"), (int, float))]
+        if not xs:
+            continue
+        widths = max(xs) - min(xs)
+        steps = sorted({round(b - a, 4) for a, b in zip(sorted(set(xs)), sorted(set(xs))[1:])})
+        pitch = steps[0] if steps else 0.0
+        problems = check_wrap_geometry(name, resolved, widths + pitch)
+        if problems:
+            raise SpecError("\n  ".join(problems))
+        resolved["width"] = round(widths + pitch, 3)
     for obj in objects:
         name = obj.pop("_deform", None)
         if not name:
@@ -749,11 +785,23 @@ def _object(template: dict, scope: dict, plan: dict, duration: float) -> dict:
     return obj
 
 
+# What a camera key can say. The page reads these and nothing else, so a field
+# outside this list is a bookkeeping word that would reach the act and be ignored
+# there - the same defect the object property map exists to stop.
+CAMERA_FIELDS = ("t", "x", "y", "zoom", "azimuth", "elevation", "perspective")
+CAMERA_WORDS = ("t_word", "occurrence", "scene")
+
+
 def _camera(spec: dict, names: dict, plan: dict, duration: float) -> list[dict]:
     from ..adapters.act import cue_onset
 
     keys = []
     for key in spec.get("camera") or []:
+        unknown = sorted(set(key) - set(CAMERA_FIELDS) - set(CAMERA_WORDS))
+        if unknown:
+            raise SpecError(f"camera key at t={key.get('t')}: the camera does not take "
+                            f"{', '.join(unknown)}. It takes: "
+                            f"{', '.join(CAMERA_FIELDS)}")
         key_scene = key.get("scene") or (plan["scenes"][0]["id"] if plan["scenes"] else "")
         entry = {}
         word = key.get("t_word")

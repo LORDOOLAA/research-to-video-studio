@@ -25,12 +25,14 @@ six-scene episode):
 | Space | `space: screen` vs world | the camera never touches screen space |
 | Numeric transitions | `from_X` / `to_X` / `from_at` / `to_at` | x, y, r, text, fill, stroke-width |
 | Discrete swaps | `fill`, `text` at a time | a colour or a word changes in place |
-| Camera | keyframes on x, y, zoom, eased | can be keyed to a spoken word |
+| Camera | keyframes on x, y, zoom, azimuth, elevation, perspective, eased | can be keyed to a spoken word; a field outside that list refuses, the way an unknown object property does |
 | Timing from the voice | lead + measured read + dwell, frame-quantised | the act's length is derived |
 | Cues | word -> absolute act time, refuses if the word is absent | measured word times from the audio |
 | Perceptual onset | `cue_onset(word)` = word - fade/2 | computed from `FADE_S`, not typed |
 | Provenance | per-object `source` + hash | refuses the build on a mismatch |
 | Composition gates | coverage band, object floor, quadrants, midpoint | measured on the rendered clip |
+| Deformation | a closed set of named deformations, each taking an animated scalar | `wrap` takes axis, centre, radius, span, amount; span, radius and the collection's width must agree or the build refuses |
+| Perspective | declared on the camera, checked by the near-to-far ratio | a point at or behind the camera plane has no image and is not drawn |
 
 That is a complete scene language. A scene written as data in this vocabulary would
 render exactly as it does now.

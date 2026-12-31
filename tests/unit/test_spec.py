@@ -288,7 +288,7 @@ class FollowerTests(unittest.TestCase):
 class DeformationTests(unittest.TestCase):
     def _spec(self, deform: dict, params: dict) -> dict:
         spec = {"spec_version": 2, "id": "s",
-                "data": {"rows": 3, "radius": 100, "start": 0.5},
+                "data": {"rows": 3, "radius": 4.77, "start": 0.5},
                 "provenance": {"rows": {"class": "synthetic", "locator": "t"},
                                "radius": {"class": "synthetic", "locator": "t"},
                                "start": {"class": "synthetic", "locator": "t"}},
@@ -304,7 +304,7 @@ class DeformationTests(unittest.TestCase):
                             "words": [{"word": "one", "start_s": 0.0, "end_s": 1.0}]}]}
 
     def _params(self):
-        return {"axis": "vertical", "centre": 0, "radius": "radius",
+        return {"axis": "vertical", "centre": 0, "radius": "radius", "span": 1,
                 "amount": {"keys": [{"t": "start", "v": 0}, {"t": 2, "v": 1}]}}
 
     def test_a_declared_deformation_reaches_the_objects(self):
@@ -316,6 +316,22 @@ class DeformationTests(unittest.TestCase):
         with self.assertRaises(SpecError) as caught:
             expand(self._spec("twist", self._params()), self._narration())
         self.assertIn("not declared", str(caught.exception))
+
+    def test_a_wrap_without_a_span_refuses(self):
+        params = self._params()
+        params.pop("span")
+        with self.assertRaises(SpecError) as caught:
+            expand(self._spec("roll", params), self._narration())
+        self.assertIn("span", str(caught.exception))
+
+    def test_a_span_the_sheet_cannot_close_refuses_and_names_the_radius(self):
+        params = self._params()
+        params["span"] = 4
+        with self.assertRaises(SpecError) as caught:
+            expand(self._spec("roll", params), self._narration())
+        message = str(caught.exception)
+        self.assertIn("covers", message)
+        self.assertIn("the radius is", message)
 
     def test_an_unknown_parameter_refuses_and_lists_the_real_ones(self):
         params = self._params()
@@ -347,3 +363,32 @@ class DeformationTests(unittest.TestCase):
         ring = [o for o in act["objects"] if o["id"].startswith("ring_")]
         self.assertEqual(len(ring), 4)
         self.assertEqual({o["y"] for o in ring}, {2})
+
+
+class CameraTests(unittest.TestCase):
+    """The camera is a declaration too, so a field it does not read must refuse."""
+
+    def _spec(self, key: dict) -> dict:
+        return {"spec_version": 2, "id": "s",
+                "data": {"rows": 3},
+                "provenance": {"rows": {"class": "synthetic", "locator": "t"}},
+                "timing": {"lead_s": 0.0, "fps": 30, "dwell_s": {}},
+                "collections": {"cells": {"repeat": {"count": "rows"}, "as": "i"}},
+                "camera": [key],
+                "objects": [{"id": "o_{i}", "kind": "circle", "in": "cells",
+                             "x": "i * 10", "y": 0, "r": 3, "source": "o"}]}
+
+    def _narration(self):
+        return {"scenes": [{"id": "a01", "text": "one", "speech_s": 1.0,
+                            "words": [{"word": "one", "start_s": 0.0, "end_s": 1.0}]}]}
+
+    def test_a_declared_perspective_reaches_the_camera(self):
+        act = expand(self._spec({"t": 0, "x": 0, "y": 0, "zoom": 1,
+                                 "elevation": 0.2, "perspective": 1200}), self._narration())
+        self.assertEqual(act["camera"][0]["perspective"], 1200)
+
+    def test_an_unknown_camera_field_refuses_and_lists_the_real_ones(self):
+        with self.assertRaises(SpecError) as caught:
+            expand(self._spec({"t": 0, "zoom": 1, "tilt": 0.2}), self._narration())
+        self.assertIn("tilt", str(caught.exception))
+        self.assertIn("perspective", str(caught.exception))

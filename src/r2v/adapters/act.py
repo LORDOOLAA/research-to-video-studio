@@ -428,6 +428,7 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
   const CAMERA = {camera};
   const SCENES = {scenes};
   const RAMP = {FADE_S};
+  let CLIPPED = 0;
   const svg = document.getElementById('r2v-svg');
   const cameraGroup = document.getElementById('r2v-camera');
 
@@ -488,8 +489,12 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
     if (!d) return [x, y, 0];
     const amount = trackAt(d.amount, t, 0);
     const radius = d.radius, centre = d.centre;
+    // The span says how much of a turn the sheet covers; the radius says how big that
+    // turn is. One number could not say both, which is how two renderers disagreed
+    // silently about the same declaration.
+    const span = d.span ?? 1.0;
     const along = x - centre;
-    const theta = along / radius;
+    const theta = (2 * Math.PI * span) * along / (d.width || (2 * Math.PI * radius));
     // Blend the flat sheet and the wrapped one, so amount 0 is the sheet exactly where
     // it was and amount 1 is the full curl. Folding by angle alone collapses every point
     // onto the axis at amount 0, which is what an early version did.
@@ -500,17 +505,25 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
 
   function project(point, cam) {{
     const az = cam.azimuth ?? 0, el = cam.elevation ?? 0;
+    const perspective = cam.perspective ?? 9000;
     const zoom = cam.zoom ?? 1;
     const dx = point[0] - (cam.x ?? 0), dy = point[1] - (cam.y ?? 0), dz = point[2] || 0;
     const rx = dx * Math.cos(az) + dz * Math.sin(az);
     const rz = -dx * Math.sin(az) + dz * Math.cos(az);
     const sy = dy * Math.cos(el) - rz * Math.sin(el);
     const depth = dy * Math.sin(el) + rz * Math.cos(el);
-    const k = 1 / (1 + depth / 9000);
+    // The perspective distance is declared, not chosen here: it is the one number that
+    // decides how strongly the far side of an object recedes.
+    // A point at or behind the camera plane has no image. Dividing anyway draws it
+    // mirrored and enormous, a plausible-looking frame of nothing, so the projection
+    // refuses and the caller counts what it refused.
+    if (perspective + depth < 1) return null;
+    const k = perspective / (perspective + depth);
     return [WIDTH / 2 + rx * zoom * k, HEIGHT / 2 + sy * zoom * k, k];
   }}
 
   window.seek = function (t) {{
+    CLIPPED = 0;
     const cam = interp(CAMERA, t);
     const zoom = cam.zoom ?? 1;
     const az = cam.azimuth ?? 0, el = cam.elevation ?? 0;
@@ -525,8 +538,7 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
     for (const obj of OBJECTS) {{
       const el_ = document.getElementById(obj.id);
       if (!el_) continue;
-      const born = obj.born ?? 0, dies = obj.dies ?? DURATION;
-      let p = Math.min(1, Math.max(0, (t - born) / RAMP));
+      const born = obj.born ?? 0, dies = obj.dies ?? DURATION;      let p = Math.min(1, Math.max(0, (t - born) / RAMP));
       p = p * p * (3 - 2 * p);
       if (t >= dies) p = 0;
       el_.setAttribute('opacity', p.toFixed(3));
@@ -555,6 +567,7 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
       if (threeD) {{
         const point = deformed(obj, t, bx, by);
         const screen = project(point, cam);
+        if (!screen) {{ el_.setAttribute('opacity', 0); CLIPPED += 1; continue; }}
         if (obj.type === 'circle') {{
           el_.setAttribute('cx', screen[0].toFixed(2));
           el_.setAttribute('cy', screen[1].toFixed(2));
@@ -568,6 +581,7 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
         }}
       }}
     }}
+    window.__clipped = CLIPPED;
   }};
   window.seek(0);
 </script></body></html>
