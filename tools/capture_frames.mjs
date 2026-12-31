@@ -200,6 +200,10 @@ try {
   // re-rendering the whole act because the process died at minute four.
   const first = opt.start;
   const written = [];
+  // What the projection refused and what it had to clamp, per frame. A dot behind the
+  // lens has no image and a dot the size of the frame is not a dot; both are counted
+  // here so a frame can say what it left out instead of dropping it quietly.
+  let clipped = 0, clamped = 0;
   for (let step = 0; step < frames; step++) {
     const index = first + step;
     if (opt.seek) {
@@ -208,6 +212,15 @@ try {
         expression: `window.seek(${t}); new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))`,
         awaitPromise: true, returnByValue: true,
       });
+    }
+    if (opt.seek) {
+      const counts = await S("Runtime.evaluate", {
+        expression: "JSON.stringify({clipped: window.__clipped ?? 0, clamped: window.__clamped ?? 0})",
+        returnByValue: true,
+      });
+      const value = JSON.parse(counts.result.value || "{}");
+      clipped = Math.max(clipped, Number(value.clipped) || 0);
+      clamped = Math.max(clamped, Number(value.clamped) || 0);
     }
     const shot = await S("Page.captureScreenshot", {
       format: "png",
@@ -228,6 +241,7 @@ try {
   console.log(JSON.stringify({
     ok: true, frames: written.length, dir: outDir, content_box: content,
     first: written[0], last: written[written.length - 1],
+    clipped, clamped,
   }));
 } catch (error) {
   fail(String(error && error.message ? error.message : error));

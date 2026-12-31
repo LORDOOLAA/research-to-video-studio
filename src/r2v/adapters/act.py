@@ -428,7 +428,8 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
   const CAMERA = {camera};
   const SCENES = {scenes};
   const RAMP = {FADE_S};
-  let CLIPPED = 0;
+  let CLIPPED = 0, CLAMPED = 0;
+  const MAX_DOT_R = Math.min(WIDTH, HEIGHT) / 12;
   const svg = document.getElementById('r2v-svg');
   const cameraGroup = document.getElementById('r2v-camera');
 
@@ -533,6 +534,8 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
 
   window.seek = function (t) {{
     CLIPPED = 0;
+    CLAMPED = 0;
+    const shots = [];
     const cam = interp(CAMERA, t);
     const zoom = cam.zoom ?? 1;
     const az = cam.azimuth ?? 0, el = cam.elevation ?? 0;
@@ -577,20 +580,80 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
         const point = deformed(obj, t, bx, by);
         const screen = project(point, cam);
         if (!screen) {{ el_.setAttribute('opacity', 0); CLIPPED += 1; continue; }}
-        if (obj.type === 'circle') {{
-          el_.setAttribute('cx', screen[0].toFixed(2));
-          el_.setAttribute('cy', screen[1].toFixed(2));
-          el_.setAttribute('r', (br * screen[2]).toFixed(2));
-        }} else if (obj.type === 'rect') {{
-          el_.setAttribute('x', screen[0].toFixed(2));
-          el_.setAttribute('y', screen[1].toFixed(2));
+        shots.push({{el: el_, obj: obj, br: br, screen: screen}});
+      }}
+    }}
+    // A dot is the same size in pitches however the surface turns. Drawing it at the world
+    // radius times the depth scale lets a wall that turns away pile its dots into stripes:
+    // the spacing shrinks with the turn and the dot does not. So the screen radius follows
+    // the projected pitch - the gap to the nearest dot on screen over the gap it has in the
+    // flat lattice - and a surface turning away shows smaller dots instead of a stripe.
+    if (threeD && shots.length > 1) {{
+      const wx = shots.map(function (s) {{ return s.obj.x ?? 0; }});
+      const wy = shots.map(function (s) {{ return s.obj.y ?? 0; }});
+      const sx = shots.map(function (s) {{ return s.screen[0]; }});
+      const sy = shots.map(function (s) {{ return s.screen[1]; }});
+      function gridOf(xs, ys, cell) {{
+        const grid = new Map();
+        for (let i = 0; i < xs.length; i += 1) {{
+          const key = Math.floor(xs[i] / cell) + ':' + Math.floor(ys[i] / cell);
+          let list = grid.get(key);
+          if (!list) {{ list = []; grid.set(key, list); }}
+          list.push(i);
+        }}
+        return grid;
+      }}
+      function nearest(grid, xs, ys, cell, x, y) {{
+        let best = Infinity;
+        const gx = Math.floor(x / cell), gy = Math.floor(y / cell);
+        for (let dx = -1; dx <= 1; dx += 1) {{
+          for (let dy = -1; dy <= 1; dy += 1) {{
+            const list = grid.get((gx + dx) + ':' + (gy + dy));
+            if (!list) continue;
+            for (let k = 0; k < list.length; k += 1) {{
+              const index = list[k];
+              const d = Math.hypot(xs[index] - x, ys[index] - y);
+              if (d > 1e-6 && d < best) best = d;
+            }}
+          }}
+        }}
+        return best;
+      }}
+      const worldGrid = gridOf(wx, wy, 40), screenGrid = gridOf(sx, sy, 64);
+      for (let i = 0; i < shots.length; i += 1) {{
+        const shot = shots[i];
+        const flat = nearest(worldGrid, wx, wy, 40, wx[i], wy[i]);
+        const shown = nearest(screenGrid, sx, sy, 64, sx[i], sy[i]);
+        const turned = (isFinite(flat) && isFinite(shown) && flat > 1e-6) ? shown / flat
+                                                                       : shot.screen[2];
+        let radius = shot.br * turned;
+        // A dot larger than a twelfth of the frame is not a dot. It is clamped and
+        // counted, because a silent giant disc is a frame that lies about what is there.
+        if (radius > MAX_DOT_R) {{ radius = MAX_DOT_R; CLAMPED += 1; }}
+        if (shot.obj.type === 'circle') {{
+          shot.el.setAttribute('cx', sx[i].toFixed(2));
+          shot.el.setAttribute('cy', sy[i].toFixed(2));
+          shot.el.setAttribute('r', radius.toFixed(2));
         }} else {{
-          el_.setAttribute('x', screen[0].toFixed(2));
-          el_.setAttribute('y', screen[1].toFixed(2));
+          shot.el.setAttribute('x', sx[i].toFixed(2));
+          shot.el.setAttribute('y', sy[i].toFixed(2));
+        }}
+      }}
+    }} else if (threeD) {{
+      for (let i = 0; i < shots.length; i += 1) {{
+        const shot = shots[i];
+        if (shot.obj.type === 'circle') {{
+          shot.el.setAttribute('cx', shot.screen[0].toFixed(2));
+          shot.el.setAttribute('cy', shot.screen[1].toFixed(2));
+          shot.el.setAttribute('r', (shot.br * shot.screen[2]).toFixed(2));
+        }} else {{
+          shot.el.setAttribute('x', shot.screen[0].toFixed(2));
+          shot.el.setAttribute('y', shot.screen[1].toFixed(2));
         }}
       }}
     }}
     window.__clipped = CLIPPED;
+    window.__clamped = CLAMPED;
   }};
   window.seek(0);
 </script></body></html>
@@ -645,4 +708,5 @@ def render_act(act: dict, identity: dict, workdir: str | Path, fps: int = 30,
                               ground=ground, chrome=chrome)
     return {"page": str(page_path), "frames": report.get("frames", frames), "fps": fps,
             "width": int(width * scale), "height": int(height * scale),
+            "clipped": report.get("clipped", 0), "clamped": report.get("clamped", 0),
             "preview": preview, **facts}
