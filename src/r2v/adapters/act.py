@@ -141,11 +141,27 @@ def screen_overlap(act: dict, width: int, height: int, samples: int = 12,
 
 
 def build_act_page(act: dict, identity: dict, width: int, height: int,
-                   scale: float = 1.0, strict: bool = True) -> tuple[str, dict]:
+                   scale: float = 1.0, strict: bool = True,
+                   clock: dict | None = None) -> tuple[str, dict]:
     """One self-contained page for the whole act. ``window.seek(t)`` renders any moment."""
     problems = check_provenance(act)
     if problems:
         raise ActError("the act's objects do not match their sources:\n  " + "\n  ".join(problems))
+    # A camera keyed to a word is only as good as the word still being there: a
+    # re-recorded line moves every cue on it, and a move that drifts is a defect
+    # nobody sees by watching. Refuse instead.
+    from .clock import ClockError, build_clock, check_cues, resolve_camera
+
+    if any("t_word" in key for key in act.get("camera") or []):
+        if clock is None and act.get("narration"):
+            clock = build_clock(act["narration"], act)
+        if clock is None:
+            raise ActError("the act keys camera moves to words but carries no narration clock")
+        problems = check_cues(act, clock)
+        if problems:
+            raise ActError("the act's camera is keyed to words that are not there:\n  "
+                           + "\n  ".join(problems))
+        act = {**act, "camera": resolve_camera(act, clock)}
     if strict:
         overlaps = screen_overlap(act, width, height)
         if overlaps:
@@ -303,7 +319,7 @@ def _escape(text: str) -> str:
 
 def render_act(act: dict, identity: dict, workdir: str | Path, fps: int = 30,
                width: int = 1920, height: int = 1080, chrome: str | None = None,
-               preview: bool = False) -> dict:
+               preview: bool = False, clock: dict | None = None) -> dict:
     """Capture an act. Preview is a quarter-size, low-rate pass for the edit loop."""
     from .capture import capture_page
 
@@ -311,7 +327,7 @@ def render_act(act: dict, identity: dict, workdir: str | Path, fps: int = 30,
     # object coordinates stay the design coordinates and the frame is the only
     # thing that shrinks. Scaling the coordinates instead moved the type off screen.
     scale = 0.25 if preview else 1.0
-    page, facts = build_act_page(act, identity, width, height, scale=scale)
+    page, facts = build_act_page(act, identity, width, height, scale=scale, clock=clock)
     workdir = Path(workdir)
     workdir.mkdir(parents=True, exist_ok=True)
     page_path = workdir / "act.html"
