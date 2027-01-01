@@ -144,14 +144,17 @@ class NumberPrecisionTests(unittest.TestCase):
 
 
 class ReproductionEvidenceTests(unittest.TestCase):
-    def _submit(self, code):
+    def _submit(self, code, output="out.txt", output_text="1\n"):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             project = Project.init(root / "p", title="t")
             store = pipeline.open_store(project)
             (root / "run.py").write_text("print(1)\n")
+            if output_text is not None:
+                (root / output).write_text(output_text)
             record = {"id": "r1", "what": "w", "status": "reproduced", "code": code,
-                      "command": "c", "environment": "e", "output": "o", "deterministic": True}
+                      "command": "c", "environment": "e", "output": output,
+                      "deterministic": True}
             path = root / "analysis.json"
             path.write_text(json.dumps({"paper_id": "p", "summary": "s", "limitations": ["l"],
                                         "sections": [{"heading": "h", "summary": "s"}],
@@ -166,6 +169,22 @@ class ReproductionEvidenceTests(unittest.TestCase):
 
     def test_a_real_file_is_hashed(self):
         self.assertEqual(len(self._submit("run.py")["code_sha256"]), 64)
+
+    def test_an_output_that_is_a_sentence_is_refused(self):
+        with self.assertRaises(StageError):
+            self._submit("run.py", output="the count asserted in the fixture",
+                         output_text=None)
+
+    def test_an_output_file_that_is_empty_is_refused(self):
+        with self.assertRaises(StageError):
+            self._submit("run.py", output="out.txt", output_text="")
+
+    def test_an_output_outside_the_project_is_refused(self):
+        with self.assertRaises(StageError):
+            self._submit("run.py", output="../../etc/passwd", output_text=None)
+
+    def test_a_real_output_file_is_accepted(self):
+        self.assertEqual(self._submit("run.py")["output"], "out.txt")
 
 
 class T2StalenessTests(unittest.TestCase):

@@ -219,32 +219,46 @@ def submit(project: Project, store: ArtifactStore, stage_name: str, path: str | 
     return written
 
 
-def _find_evidence(analysis: dict, *roots: Path) -> tuple[list, list[str]]:
-    """The code file behind each record that says something ran.
+def _resolve_inside(named: str, roots) -> Path | None:
+    """A non-empty file inside one of the roots, or nothing."""
+    for root in roots:
+        try:
+            candidate = (root / named).resolve()
+            if candidate.is_relative_to(root) and candidate.is_file() and candidate.stat().st_size:
+                return candidate
+        except (OSError, ValueError):
+            continue
+    return None
 
-    This proves the file exists. It does not prove it ran or what it printed, and it
-    is never executed here.
+
+def _find_evidence(analysis: dict, *roots: Path) -> tuple[list, list[str]]:
+    """The code file behind each record that says something ran, and what came out.
+
+    This proves the files exist. It does not prove the code ran or that running it
+    produced that output, and nothing is executed here.
     """
     found, problems = [], []
     for record in analysis.get("reproductions", []) or []:
-        if record.get("status") not in ("reproduced", "attempted", "failed"):
+        status = record.get("status")
+        if status not in ("reproduced", "attempted", "failed"):
             continue
+        rid = record.get("id", "?")
         named = str(record.get("code", "")).strip()
-        source = None
-        for root in roots:
-            try:
-                candidate = (root / named).resolve()
-                if candidate.is_relative_to(root) and candidate.is_file() and candidate.stat().st_size:
-                    source = candidate
-                    break
-            except (OSError, ValueError):
-                continue
+        source = _resolve_inside(named, roots)
         if source is None:
             problems.append(
-                f"reproduction {record.get('id', '?')!r}: code must be the path of a non-empty file "
+                f"reproduction {rid!r}: code must be the path of a non-empty file "
                 f"next to the submitted analysis or inside the project, not {named[:80]!r}")
         else:
             found.append((record, source))
+        if status == "reproduced":
+            # A record that says it reproduced something has to point at the result.
+            # Prose in the output field is a description of a result, not one.
+            written = str(record.get("output", "")).strip()
+            if _resolve_inside(written, roots) is None:
+                problems.append(
+                    f"reproduction {rid!r}: output must be the path of a non-empty file "
+                    f"next to the submitted analysis or inside the project, not {written[:80]!r}")
     return found, problems
 
 

@@ -165,7 +165,7 @@ def main() -> None:
              "code": "build_demo.py",
              "command": "python3 examples/birthday-problem/build_demo.py",
              "environment": "python 3 (standard library only), no third-party packages",
-             "output": "the claim values in this ledger: 0.5073, 253, 0.693, 1.1774, 38",
+             "output": "reproduction.txt",
              "deterministic": True,
              "notes": "Every number in the episode comes from this run."}
         ],
@@ -287,6 +287,15 @@ def main() -> None:
     for name, data in (("analysis", analysis), ("claims", claims), ("script", script),
                        ("storyboard", storyboard)):
         (HERE / f"{name}.json").write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+    # The record points at this file, so the run has to leave one behind: a record
+    # that says it reproduced something has to name a result, not describe one.
+    result = [f"P(23) = {p23:.6f}",
+              f"pairs = {pair_count}",
+              f"expected = {expected:.4f}",
+              f"sqrt(2 ln 2) = {constant:.4f}",
+              f"1000-value group size = {thousand}"]
+    (HERE / "reproduction.txt").write_text("\n".join(result) + "\n", encoding="utf-8")
 
     print(f"P(23) = {p23:.6f}   pairs = {pair_count}   expected = {expected:.4f}")
     print(f"sqrt(2 ln 2) = {constant:.4f}   1000-value group size = {thousand}")

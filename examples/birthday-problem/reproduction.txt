@@ -1,0 +1,5 @@
+P(23) = 0.507297
+pairs = 253
+expected = 0.6932
+sqrt(2 ln 2) = 1.1774
+1000-value group size = 38

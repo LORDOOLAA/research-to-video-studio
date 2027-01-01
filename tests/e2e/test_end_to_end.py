@@ -46,7 +46,7 @@ ANALYSIS = {
                        "code": "count.py",
                        "command": "python3 -m unittest tests.e2e.test_end_to_end",
                        "environment": "python 3.13, ffmpeg 6.1.1",
-                       "output": "the count asserted in the fixture",
+                       "output": "count.out",
                        "deterministic": True}],
 }
 SCRIPT = {
@@ -103,6 +103,7 @@ class EndToEndTests(unittest.TestCase):
             }))
 
             (root / "count.py").write_text("print(42)\n")
+            (root / "count.out").write_text("42\n")
             for stage, payload in (("research", ANALYSIS), ("verify", CLAIMS),
                                    ("story", SCRIPT), ("storyboard", STORYBOARD)):
                 path = root / f"{stage}.json"
