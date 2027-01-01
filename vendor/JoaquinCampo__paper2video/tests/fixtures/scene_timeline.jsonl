@@ -1,0 +1,2 @@
+{"record_type":"scene_timeline_meta","video_id":"arxiv-2201.02177","generated_at":"2026-02-11T00:00:00Z","source_narration_timeline":"narration_timeline.jsonl","source_animation_plan":"animation_plan.jsonl"}
+{"record_type":"scene_timing","video_id":"arxiv-2201.02177","order_index":10,"scene_id":"scene-s1","shot_id":"s1","chapter_id":"c1","segment_id":"c1-s1","start_sec":0.0,"end_sec":2.5,"run_time_sec":2.5,"visual_template":"concept-intro","visual_intent":"orientation","beat_start_id":"b1","beat_end_id":"b1"}

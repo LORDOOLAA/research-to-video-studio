@@ -1,0 +1,119 @@
+variables:
+  phase1_skill_path: skills/p2v-phase-1-script/SKILL.md
+  phase3_skill_path: skills/p2v-phase-3-animation-plan/SKILL.md
+  phase5_skill_path: skills/p2v-phase-5-template-render/SKILL.md
+  manim_dir: manim
+
+steps:
+  - id: phase1_script
+    description: Generate video_script.jsonl from paper input using Codex + phase-1 skill.
+    executor: claude
+    agent_cli: claude
+    prompt: >-
+      Generate video_script.jsonl for paper input "${paper_input}".
+      Write output to "${run_dir}/video_script.jsonl".
+      Do the mandatory preparation pass (scientific extraction + pedagogical recomposition) before drafting narration.
+      Set script scope and depth from paper complexity (no fixed runtime target).
+      Apply the complexity-to-depth policy from the skill and expand dense empirical papers beyond summary length.
+      Ensure narration voice is educational-video style and never says "Chapter", "Section", or "Lecture" in narration_text.
+      Apply didactic density rules: one main idea per segment, lower spoken numeric load, split dense segments, concise recap beats.
+      Follow the linked skill exactly.
+    skill_paths:
+      - ${phase1_skill_path}
+    outputs:
+      - ${run_dir}/video_script.jsonl
+
+  - id: phase2_narration
+    description: Generate narration audio and canonical narration_timeline.jsonl using local Kokoro runner.
+    deps: [phase1_script]
+    executor: python
+    command: >-
+      uv run paper2video phase2-narration
+      --script ${run_dir}/video_script.jsonl
+      --run-dir ${run_dir}
+    outputs:
+      - ${run_dir}/narration_timeline.jsonl
+      - ${run_dir}/narration_selection.json
+
+  - id: phase3_animation_spec
+    description: Generate continuity/spec/review/plan with one agent call per segment (parallel, non-blocking review).
+    deps: [phase2_narration]
+    executor: python
+    command: >-
+      uv run paper2video phase3-animation-spec
+      --script ${run_dir}/video_script.jsonl
+      --narration ${run_dir}/narration_timeline.jsonl
+      --run-dir ${run_dir}
+      --agentic
+      --agent-cli claude
+      --skill-path ${phase3_skill_path}
+      --max-workers 10
+    outputs:
+      - ${run_dir}/continuity_timeline.jsonl
+      - ${run_dir}/animation_spec.jsonl
+      - ${run_dir}/animation_review.jsonl
+      - ${run_dir}/animation_plan.jsonl
+
+  - id: phase4_scene_timeline
+    description: Compile scene timeline and run sync QA/fix.
+    deps: [phase3_animation_spec]
+    executor: python
+    command: >-
+      uv run paper2video phase4-scene-timeline
+      --narration ${run_dir}/narration_timeline.jsonl
+      --animation-plan ${run_dir}/animation_plan.jsonl
+      --run-dir ${run_dir}
+      --qa-tolerance-sec 0.12
+      --auto-fix
+    outputs:
+      - ${run_dir}/scene_timeline.jsonl
+      - ${run_dir}/scene_timeline.fixed.jsonl
+      - ${run_dir}/qa_report.json
+
+  - id: phase5_template_render
+    description: Generate structured scene directives and compile deterministic template timeline.
+    deps: [phase4_scene_timeline]
+    executor: python
+    command: >-
+      uv run paper2video phase5-template-render
+      --scene-timeline ${run_dir}/scene_timeline.fixed.jsonl
+      --video-script ${run_dir}/video_script.jsonl
+      --animation-spec ${run_dir}/animation_spec.jsonl
+      --run-dir ${run_dir}
+      --render
+      --manim-dir ${manim_dir}
+      --agent-cli claude
+      --skill-path ${phase5_skill_path}
+      --max-workers 10
+    outputs:
+      - ${run_dir}/generated_template_timeline.py
+      - ${run_dir}/segment_scene_codegen.jsonl
+      - ${run_dir}/template_timeline.mp4
+
+  - id: phase6_audio_mux
+    description: Concatenate narration clips and mux audio over rendered template video.
+    deps: [phase5_template_render]
+    executor: python
+    command: >-
+      uv run paper2video phase6-audio-mux
+      --benchmark-results ${run_dir}/narration_stage/benchmark_results.jsonl
+      --selection-meta ${run_dir}/narration_selection.json
+      --rendered-video ${run_dir}/template_timeline.mp4
+      --run-dir ${run_dir}
+    outputs:
+      - ${run_dir}/narration.full.wav
+      - ${run_dir}/template_timeline.with_narration.mp4
+
+  - id: phase7_final_qa
+    description: Run final acceptance QA (sync threshold + ffprobe stream integrity).
+    deps: [phase6_audio_mux]
+    executor: python
+    command: >-
+      uv run paper2video phase7-final-qa
+      --scene-timeline-fixed ${run_dir}/scene_timeline.fixed.jsonl
+      --qa-report ${run_dir}/qa_report.json
+      --final-video ${run_dir}/template_timeline.with_narration.mp4
+      --run-dir ${run_dir}
+      --sync-tolerance-sec 0.12
+    outputs:
+      - ${run_dir}/final_qa_report.json

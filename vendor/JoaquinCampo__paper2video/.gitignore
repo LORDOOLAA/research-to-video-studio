@@ -1,0 +1,31 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info/
+
+# Virtual environments
+.venv/
+
+# OS
+.DS_Store
+
+# Pipeline outputs, renders, and temp
+/outputs/
+/videos/
+/.tmp/
+
+# Vendored / external repos (not submodules)
+/manim/
+/x-algorithm/
+
+# Runtime resources (large binary assets)
+/resources/
+
+# Downloaded model weights
+/models/
+
+# Claude Code worktree state
+.claude/worktree.json

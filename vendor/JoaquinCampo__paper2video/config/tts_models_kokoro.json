@@ -1,0 +1,29 @@
+{
+  "models": [
+    {
+      "name": "kokoro-v1-int8-af_heart",
+      "description": "Default local TTS profile (Kokoro) for paper2video.",
+      "text_via": "arg",
+      "timeout_sec": 240,
+      "command": [
+        "uv",
+        "run",
+        "--with",
+        "kokoro-onnx",
+        "python",
+        "-m",
+        "paper2video.narration.kokoro_local",
+        "--text",
+        "{text}",
+        "--output",
+        "{output_wav}",
+        "--model",
+        "models/kokoro-v1.0.int8.onnx",
+        "--voices",
+        "models/voices-v1.0.bin",
+        "--voice",
+        "af_heart"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+{"record_type":"continuity_segment","video_id":"arxiv-2201.02177","order_index":10,"segment_id":"c1-s1","enter_state":"empty frame","segment_transformations":["introduce task tokens"],"exit_state":"task tokens visible","transition_to_next":"highlight optimization dynamics"}

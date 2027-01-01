@@ -1,0 +1,14 @@
+{
+  "run_id": "arxiv-2201.02177-demo",
+  "paper_input": "https://arxiv.org/abs/2201.02177",
+  "started_at": "2026-02-11T00:00:00Z",
+  "finished_at": "2026-02-11T00:10:00Z",
+  "step_states": {
+    "generate_script": "completed",
+    "render_video": "completed"
+  },
+  "artifacts": {
+    "video_script": "/tmp/video_script.jsonl",
+    "final_video": "/tmp/template_timeline.with_narration.mp4"
+  }
+}

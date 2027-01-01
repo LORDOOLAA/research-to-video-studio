@@ -1,0 +1,10 @@
+{
+  "status": "passed",
+  "sync_tolerance_sec": 0.12,
+  "max_scene_audio_mismatch_sec": 0.08,
+  "checks": {
+    "scene_audio_sync": true,
+    "stream_integrity": true
+  },
+  "failures": []
+}
