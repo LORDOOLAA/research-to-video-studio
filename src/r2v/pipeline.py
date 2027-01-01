@@ -6,7 +6,10 @@ wait for an artifact, which is what keeps the framework model-agnostic and free.
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import re
+import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -44,6 +47,7 @@ STAGES: list[StageSpec] = [
     StageSpec("research", "analysis", ["evaluation"], True,
               "Read the paper properly: method, results, limitations, and what you tried yourself.",
               "Write `analysis.json`. Separate what the paper claims from what you reproduced; "
+              "`code` must be the path of the file you ran, next to analysis.json. "
               "record every reproduction with an id and a status so claims can point at it."),
     StageSpec("verify", "claims", ["analysis"], True,
               "Build the claims ledger every on-screen number must trace to.",
@@ -181,13 +185,53 @@ def submit(project: Project, store: ArtifactStore, stage_name: str, path: str | 
         data = data["data"]  # accept an artifact envelope as well as bare data
 
     problems = store.validate(stage.artifact, data) + cross_checks(stage_name, data, store)
+    evidence = []
+    if stage_name == "research" and not problems:
+        evidence, problems = _find_evidence(data, Path(path).resolve().parent, project.root.resolve())
     if problems:
         raise StageError(
             f"{stage_name!r} was refused; nothing was stored:\n  " + "\n  ".join(problems)
         )
+    for record, source in evidence:
+        # Keep a copy with the project, so the record still points at something
+        # after the folder it was submitted from has gone.
+        safe = re.sub(r"[^A-Za-z0-9._-]+", "_", record["id"]).strip(".") or "record"
+        kept = project.artifacts_dir / "reproductions" / safe / source.name
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, kept)
+        record["code_sha256"] = hashlib.sha256(kept.read_bytes()).hexdigest()
     written = store.write(stage.artifact, data, producer=f"stage:{stage_name}")
     project.mark(stage_name, "done", f"submitted {Path(path).name}")
     return written
+
+
+def _find_evidence(analysis: dict, *roots: Path) -> tuple[list, list[str]]:
+    """The code file behind each record that says something ran.
+
+    This proves the file exists. It does not prove it ran or what it printed, and it
+    is never executed here.
+    """
+    found, problems = [], []
+    for record in analysis.get("reproductions", []) or []:
+        if record.get("status") not in ("reproduced", "attempted", "failed"):
+            continue
+        named = str(record.get("code", "")).strip()
+        source = None
+        for root in roots:
+            try:
+                candidate = (root / named).resolve()
+                if candidate.is_relative_to(root) and candidate.is_file() and candidate.stat().st_size:
+                    source = candidate
+                    break
+            except (OSError, ValueError):
+                continue
+        if source is None:
+            problems.append(
+                f"reproduction {record.get('id', '?')!r}: code must be the path of a non-empty file "
+                f"next to the submitted analysis or inside the project, not {named[:80]!r}")
+        else:
+            found.append((record, source))
+    return found, problems
 
 
 def cross_checks(stage_name: str, data: dict, store: ArtifactStore) -> list[str]:

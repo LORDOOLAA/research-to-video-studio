@@ -40,6 +40,7 @@ class SubmitGateTests(unittest.TestCase):
                                            "code": "count.py", "command": "python3 count.py", "environment": "python 3.13", "output": "365", "deterministic": True}]}
             path = tmp.root / "analysis.json"
             path.write_text(json.dumps(analysis))
+            (path.parent / "count.py").write_text("print(1)\n")
             submit(tmp.project, tmp.store, "research", path)
 
             claims = {"paper_id": "p", "claims": [

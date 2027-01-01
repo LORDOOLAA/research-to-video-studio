@@ -106,6 +106,19 @@ demonstration, built on the scene model the act replaces.
   will not build**: every capability the spec can express, the spelling that works, and
   the refusal that guards it.
 
+## What the number check does, and does not
+
+Every digit and most spelled-out numbers in narration and on-screen text are compared with
+the claims the scene cites. The unit decides what counts: a probability of 0.5073 may be
+said as 50.73 percent; 253 pairs may only be said as 253. Rounding is accepted for values
+that are not whole numbers, at the precision spoken.
+
+It does **not** check that a claim is true, that the paper says it, or any statement with
+no number. Small number words ("two of them") are read only next to "times", "percent",
+"-fold" or "out of". Numbers a chart plots under `data_claim` are not recomputed. A
+reproduction record must name a real code file; nothing here runs it. A person still has
+to read the claims.
+
 ## Adding a visual engine
 
 One file implementing three methods (`probe`, `plan`, `render`), plus a docs page. See

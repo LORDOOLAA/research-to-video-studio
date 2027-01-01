@@ -8,6 +8,10 @@ from pathlib import Path
 from r2v.adapters.act import ActError, build_act_page, source_hash
 from r2v.core.artifacts import ArtifactStore
 from r2v.core.config import DEFAULTS
+import json
+from r2v import pipeline
+from r2v.core.project import Project
+from r2v.core.errors import StageError
 from r2v.modules.research.claims import number_binding
 from r2v.pipeline import cross_checks, schemas_dir
 from r2v.spec.build import SpecError, evaluate
@@ -68,6 +72,90 @@ class EvaluatorTests(unittest.TestCase):
 
     def test_dotted_table_keys_still_work(self):
         self.assertEqual(evaluate("palette.ink", {"palette": {"ink": "#000000"}}), "#000000")
+
+
+def unbound(narration, value, unit, content=None):
+    ledger = {"claims": [{"id": "c", "value": value, "unit": unit}]}
+    return number_binding([{"id": "s01", "claim_ids": ["c"], "narration": narration}], ledger,
+                          [{"id": "s01", "visual": {"content": content or {}}}])["unbound"]
+
+
+class T1FactCheckTests(unittest.TestCase):
+    def test_a_count_is_not_a_percentage(self):
+        self.assertTrue(unbound("The chance is 253 percent.", 253, "pairs"))
+
+    def test_a_probability_as_percent_is_accepted(self):
+        self.assertEqual(unbound("The chance is 50.73 percent.", "0.5073", "probability"), [])
+
+    def test_a_percent_sign_on_a_fraction_is_not_the_fraction(self):
+        self.assertTrue(unbound("The chance is 0.5073 percent.", "0.5073", "probability"))
+
+    def test_a_hundredfold_error_on_a_count_is_refused(self):
+        self.assertTrue(unbound("There are 2.53 pairs.", 253, "pairs"))
+
+    def test_small_number_words_with_a_multiplier_are_checked(self):
+        self.assertTrue(unbound("It is nine times more likely.", "0.5073", "probability"))
+
+    def test_eight_out_of_ten_is_checked(self):
+        self.assertTrue(unbound("It fails in eight out of ten rooms.", "0.5073", "probability"))
+
+    def test_a_data_claim_does_not_exempt_the_title(self):
+        self.assertTrue(unbound("", "0.5073", "probability",
+                                {"data_claim": "c", "series": {"values": [0.1]},
+                                 "title": "Proven in 99% of rooms"}))
+
+
+class NumberPrecisionTests(unittest.TestCase):
+    def test_a_near_miss_on_a_whole_number_is_refused(self):
+        for claimed, spoken, unit in ((253, "254", "pairs"), (364, "365", "days"),
+                                      (1912, "1921", "year")):
+            self.assertTrue(unbound(f"It is {spoken}.", claimed, unit), spoken)
+        self.assertTrue(unbound("It is 1.", "0.5073", "probability"))
+
+    def test_honest_rounding_is_accepted(self):
+        self.assertEqual(unbound("About 1.177 or 1.18.", "1.1774", "multiplier"), [])
+        self.assertEqual(unbound("About 50.7 percent.", "0.5073", "probability"), [])
+
+    def test_percent_units_work_both_ways(self):
+        self.assertEqual(unbound("It is 40 percent, or 0.4.", 40, "percent"), [])
+        self.assertTrue(unbound("It is 40.", 40, "percent"))
+
+    def test_a_missing_unit_does_not_make_a_count_a_percentage(self):
+        self.assertTrue(unbound("It is 253 percent.", 253, None))
+
+    def test_per_and_of_are_grammar_unless_they_make_arithmetic(self):
+        self.assertEqual(unbound("There are twenty three per room.", 23, "people"), [])
+        self.assertEqual(unbound("The first of two people.", 23, "people"), [])
+
+    def test_a_sentence_in_data_labels_is_checked(self):
+        self.assertTrue(unbound("", "0.5073", "probability",
+                                {"data_claim": "c", "series": {"values": [0.1],
+                                 "labels": ["Proven in 99% of rooms"]}}))
+
+
+class ReproductionEvidenceTests(unittest.TestCase):
+    def _submit(self, code):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            project = Project.init(root / "p", title="t")
+            store = pipeline.open_store(project)
+            (root / "run.py").write_text("print(1)\n")
+            record = {"id": "r1", "what": "w", "status": "reproduced", "code": code,
+                      "command": "c", "environment": "e", "output": "o", "deterministic": True}
+            path = root / "analysis.json"
+            path.write_text(json.dumps({"paper_id": "p", "summary": "s", "limitations": ["l"],
+                                        "sections": [{"heading": "h", "summary": "s"}],
+                                        "reproductions": [record]}))
+            pipeline.submit(project, store, "research", path)
+            return store.read("analysis")["reproductions"][0]
+
+    def test_a_record_naming_no_real_file_is_refused(self):
+        for code in ("x", "../../etc/passwd", "/etc/passwd"):
+            with self.assertRaises(StageError):
+                self._submit(code)
+
+    def test_a_real_file_is_hashed(self):
+        self.assertEqual(len(self._submit("run.py")["code_sha256"]), 64)
 
 
 if __name__ == "__main__":

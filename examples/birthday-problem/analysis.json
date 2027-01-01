@@ -31,7 +31,7 @@
       "what": "Compute the complement product and the pair counts in exact arithmetic.",
       "status": "reproduced",
       "artifact": "examples/birthday-problem/build_demo.py",
-      "code": "examples/birthday-problem/build_demo.py",
+      "code": "build_demo.py",
       "command": "python3 examples/birthday-problem/build_demo.py",
       "environment": "python 3 (standard library only), no third-party packages",
       "output": "the claim values in this ledger: 0.5073, 253, 0.693, 1.1774, 38",

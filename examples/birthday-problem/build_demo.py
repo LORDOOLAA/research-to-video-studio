@@ -77,6 +77,16 @@ def main() -> None:
              "value": DAYS, "unit": "days", "provenance": "interpretation",
              "source_locator": "stated modelling assumption; real birthdays are not uniform",
              "confidence": "high"},
+            {"id": "b.one", "statement": "The chances of every possible outcome add up to one, "
+                                        "so the chance of a match is one minus the chance of none.",
+             "value": 1, "unit": "constant", "provenance": "established",
+             "source_locator": "the complement rule, written as P(match) = 1 - P(none match)",
+             "confidence": "high"},
+            {"id": "b.remain", "statement": "Once one birthday is taken, 364 days are left for "
+                                            "the next person to avoid.",
+             "value": DAYS - 1, "unit": "days", "provenance": "established",
+             "source_locator": "365 - 1, the second factor of the complement product",
+             "confidence": "high"},
             {"id": "b.formula", "statement": "The half-odds constant is the square root of 2 "
                                              "times the natural logarithm of 2.",
              "value": 2, "unit": "constant in the formula", "provenance": "established",
@@ -152,7 +162,7 @@ def main() -> None:
              "what": "Compute the complement product and the pair counts in exact arithmetic.",
              "status": "reproduced",
              "artifact": "examples/birthday-problem/build_demo.py",
-             "code": "examples/birthday-problem/build_demo.py",
+             "code": "build_demo.py",
              "command": "python3 examples/birthday-problem/build_demo.py",
              "environment": "python 3 (standard library only), no third-party packages",
              "output": "the claim values in this ledger: 0.5073, 253, 0.693, 1.1774, 38",
@@ -185,13 +195,14 @@ def main() -> None:
              "narration": "The clean way in is to count the opposite. The first person can be "
                           "born on any day. The second must avoid that day, and so on. Multiply "
                           "the fractions, subtract from one.",
-             "claim_ids": ["b.p23"], "visual_intent": "the complement product, line by line"},
+             "claim_ids": ["b.p23", "b.room", "b.days", "b.one", "b.remain"],
+             "visual_intent": "the complement product, line by line"},
             {"id": "s04", "act": 2,
              "idea": "The comparison is between pairs, not between people",
              "narration": "The reason it climbs so fast is that we are not comparing each person "
                           "to the room. Every pair is a comparison, and twenty three people hold "
                           "two hundred and fifty three pairs.",
-             "claim_ids": ["b.pairs", "b.expected", "b.room"],
+             "claim_ids": ["b.pairs", "b.expected", "b.room", "b.days", "b.one"],
              "visual_intent": "people, pairs, chance"},
             {"id": "s05", "act": 3,
              "idea": "The result rests on assumptions worth naming",
@@ -228,7 +239,8 @@ def main() -> None:
                          "y_label": "probability",
                          "annotations": [f"23 people: {p23:.1%}"]}},
             {"id": "s03", "script_scene_id": "s03", "duration_s": 13.0,
-             "visual_kind": "math_derivation", "claim_ids": ["b.p23"],
+             "visual_kind": "math_derivation",
+             "claim_ids": ["b.p23", "b.room", "b.days", "b.one", "b.remain"],
              "must_remain_visible": ["0.5073"],
              "content": {"title": "Count the opposite", "data_claim": "b.p23",
                          "lines": [
@@ -238,7 +250,8 @@ def main() -> None:
                               "note": "the whole result, from one product"},
                          ]}},
             {"id": "s04", "script_scene_id": "s04", "duration_s": 13.0,
-             "visual_kind": "diagram", "claim_ids": ["b.pairs", "b.expected"],
+             "visual_kind": "diagram",
+             "claim_ids": ["b.pairs", "b.expected", "b.room", "b.days", "b.one"],
              "must_remain_visible": ["253 pairs"],
              "content": {"title": "Where the pairs come from", "data_claim": "b.pairs",
                          "nodes": [

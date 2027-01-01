@@ -32,7 +32,11 @@
       "idea": "Counting the opposite is the easy route",
       "narration": "The clean way in is to count the opposite. The first person can be born on any day. The second must avoid that day, and so on. Multiply the fractions, subtract from one.",
       "claim_ids": [
-        "b.p23"
+        "b.p23",
+        "b.room",
+        "b.days",
+        "b.one",
+        "b.remain"
       ],
       "visual_intent": "the complement product, line by line"
     },
@@ -44,7 +48,9 @@
       "claim_ids": [
         "b.pairs",
         "b.expected",
-        "b.room"
+        "b.room",
+        "b.days",
+        "b.one"
       ],
       "visual_intent": "people, pairs, chance"
     },

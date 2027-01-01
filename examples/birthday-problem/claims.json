@@ -21,6 +21,24 @@
       "confidence": "high"
     },
     {
+      "id": "b.one",
+      "statement": "The chances of every possible outcome add up to one, so the chance of a match is one minus the chance of none.",
+      "value": 1,
+      "unit": "constant",
+      "provenance": "established",
+      "source_locator": "the complement rule, written as P(match) = 1 - P(none match)",
+      "confidence": "high"
+    },
+    {
+      "id": "b.remain",
+      "statement": "Once one birthday is taken, 364 days are left for the next person to avoid.",
+      "value": 364,
+      "unit": "days",
+      "provenance": "established",
+      "source_locator": "365 - 1, the second factor of the complement product",
+      "confidence": "high"
+    },
+    {
       "id": "b.formula",
       "statement": "The half-odds constant is the square root of 2 times the natural logarithm of 2.",
       "value": 2,

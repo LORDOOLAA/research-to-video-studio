@@ -173,7 +173,11 @@
       "duration_s": 13.0,
       "visual_kind": "math_derivation",
       "claim_ids": [
-        "b.p23"
+        "b.p23",
+        "b.room",
+        "b.days",
+        "b.one",
+        "b.remain"
       ],
       "must_remain_visible": [
         "0.5073"
@@ -203,7 +207,10 @@
       "visual_kind": "diagram",
       "claim_ids": [
         "b.pairs",
-        "b.expected"
+        "b.expected",
+        "b.room",
+        "b.days",
+        "b.one"
       ],
       "must_remain_visible": [
         "253 pairs"
