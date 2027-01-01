@@ -302,3 +302,27 @@ class CaptionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "ffmpeg required")
+class BackgroundColourTest(unittest.TestCase):
+    def _clip(self, colour: str) -> str:
+        path = Path(self.temp.name) / f"{colour}.mp4"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i",
+                        f"color=c=0x{colour}:s=160x90:r=5:d=0.6", "-pix_fmt", "yuv420p",
+                        str(path)], check=True)
+        return str(path)
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+
+    def test_one_flat_wrong_colour_is_not_the_ground(self):
+        from r2v.modules.video.background import sample_background
+        result = sample_background(self._clip("0C1013"), "#F4F1EA")
+        self.assertFalse(result["pass"])
+        self.assertFalse(result["strict"])
+
+    def test_the_intended_colour_still_passes(self):
+        from r2v.modules.video.background import sample_background
+        self.assertTrue(sample_background(self._clip("F4F1EA"), "#F4F1EA")["pass"])

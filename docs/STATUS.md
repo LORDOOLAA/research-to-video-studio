@@ -52,3 +52,8 @@ the demo and 0.0 ms in the synthetic fixture.
    The acoustic sync check is therefore skipped on the demo, and is proven
    separately by the toned-track integration test.
 3. **The publishing kit is not uploaded anywhere**, by design.
+
+Also fixed the same day: the background check passed any clip that was one flat colour,
+whatever the colour. It now has to be within the delta of the channel ground. Act scenes,
+which paint their own dark ground, therefore fail `visual.background` as well as
+`visual.composition`.

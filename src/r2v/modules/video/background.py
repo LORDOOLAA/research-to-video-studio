@@ -4,7 +4,8 @@ An engine either emits alpha, in which case the compositor paints the ground, or
 it paints its own card, in which case the result is *measured* and the verdict is
 recorded. Two tiers, because two different things are true:
 
-``strict``  exactly one background value in every sampled frame. The alpha path
+``strict``  exactly one background value in every sampled frame, within ``delta``
+            of the intended ground. The alpha path
             can meet this, because the compositor painted the ground itself.
 ``themed``  the dominant value covers at least ``share`` of the samples and sits
             within ``delta`` levels of the intended ground. For an engine that
@@ -68,6 +69,10 @@ def sample_background(clip: str, ground: str, share: float = 0.97,
     total = sum(seen.values())
     dominant, count = max(seen.items(), key=lambda item: item[1])
     distance = max(abs(a - b) for a, b in zip(dominant, wanted))
+    # One flat value is not enough: it has to be the intended one.
+    on_ground = distance <= delta
+    strict = len(seen) == 1 and on_ground
+    themed = (count / total) >= share and on_ground
     return {
         "clip": clip,
         "frames": frames,
@@ -77,7 +82,7 @@ def sample_background(clip: str, ground: str, share: float = 0.97,
         "dominant_share": round(count / total, 4),
         "delta_from_intent": distance,
         "distinct_values": len(seen),
-        "strict": len(seen) == 1,
-        "themed": (count / total) >= share and distance <= delta,
-        "pass": (len(seen) == 1) or ((count / total) >= share and distance <= delta),
+        "strict": strict,
+        "themed": themed,
+        "pass": strict or themed,
     }
