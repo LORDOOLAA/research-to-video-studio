@@ -32,7 +32,11 @@
       "idea": "Counting the opposite is the easy route",
       "narration": "The clean way in is to count the opposite. The first person can be born on any day. The second must avoid that day, and so on. Multiply the fractions, subtract from one.",
       "claim_ids": [
-        "b.p23"
+        "b.p23",
+        "b.room",
+        "b.days",
+        "b.one",
+        "b.remain"
       ],
       "visual_intent": "the complement product, line by line"
     },
@@ -44,7 +48,9 @@
       "claim_ids": [
         "b.pairs",
         "b.expected",
-        "b.room"
+        "b.room",
+        "b.days",
+        "b.one"
       ],
       "visual_intent": "people, pairs, chance"
     },
@@ -53,7 +59,9 @@
       "act": 3,
       "idea": "The result rests on assumptions worth naming",
       "narration": "Two assumptions are doing quiet work here: that every day is equally likely, and that birthdays are independent. Real rooms break both, slightly, and the answer barely moves.",
-      "claim_ids": [],
+      "claim_ids": [
+        "b.days"
+      ],
       "visual_intent": "the assumptions, listed"
     },
     {
@@ -64,7 +72,10 @@
       "claim_ids": [
         "b.constant",
         "b.thousand",
-        "b.pool"
+        "b.pool",
+        "b.room",
+        "b.days",
+        "b.formula"
       ],
       "visual_intent": "the general rule"
     }

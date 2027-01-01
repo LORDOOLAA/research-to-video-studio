@@ -12,6 +12,42 @@
       "confidence": "high"
     },
     {
+      "id": "b.days",
+      "statement": "The model uses 365 equally likely birthdays.",
+      "value": 365,
+      "unit": "days",
+      "provenance": "interpretation",
+      "source_locator": "stated modelling assumption; real birthdays are not uniform",
+      "confidence": "high"
+    },
+    {
+      "id": "b.one",
+      "statement": "The chances of every possible outcome add up to one, so the chance of a match is one minus the chance of none.",
+      "value": 1,
+      "unit": "constant",
+      "provenance": "established",
+      "source_locator": "the complement rule, written as P(match) = 1 - P(none match)",
+      "confidence": "high"
+    },
+    {
+      "id": "b.remain",
+      "statement": "Once one birthday is taken, 364 days are left for the next person to avoid.",
+      "value": 364,
+      "unit": "days",
+      "provenance": "established",
+      "source_locator": "365 - 1, the second factor of the complement product",
+      "confidence": "high"
+    },
+    {
+      "id": "b.formula",
+      "statement": "The half-odds constant is the square root of 2 times the natural logarithm of 2.",
+      "value": 2,
+      "unit": "constant in the formula",
+      "provenance": "established",
+      "source_locator": "standard birthday-bound approximation",
+      "confidence": "high"
+    },
+    {
       "id": "b.guess",
       "statement": "The number most people guess, before being told, is nearer 183 than 23.",
       "value": 183,

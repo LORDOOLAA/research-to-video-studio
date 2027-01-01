@@ -10,6 +10,40 @@ from pathlib import Path
 from ...core.util import srt_timestamp
 
 
+# Two lines of about forty two characters: what a viewer can read in one glance.
+MAX_CUE = 84
+
+
+def split_cue(text: str, start: float, end: float, limit: int = MAX_CUE) -> list[dict]:
+    """One scene's narration as short cues, sharing its time by length.
+
+    The scene's start and end are measured; where each line falls inside them is
+    estimated from its length, not from the audio.
+    """
+    chunks: list[str] = []
+    current = ""
+    for word in str(text).split():
+        candidate = f"{current} {word}".strip()
+        if current and len(candidate) > limit:
+            chunks.append(current)
+            current = word
+        else:
+            current = candidate
+        # A sentence that is long enough to stand alone ends its cue.
+        if current.endswith((".", "?", "!")) and len(current) >= limit // 2:
+            chunks.append(current)
+            current = ""
+    if current:
+        chunks.append(current)
+    total = sum(len(chunk) for chunk in chunks)
+    cues, at = [], start
+    for chunk in chunks:
+        length = (end - start) * len(chunk) / total
+        cues.append({"start_s": round(at, 3), "end_s": round(at + length, 3), "text": chunk})
+        at += length
+    return cues
+
+
 def write_srt(cues: list[dict], path: str | Path) -> Path:
     """``cues`` entries need start_s, end_s and text."""
     path = Path(path)

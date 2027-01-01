@@ -24,12 +24,15 @@ import json
 import shutil
 from pathlib import Path
 
+from ..core.resources import resource
 from ..core.media import MediaError, encode_png_sequence, run
 from ..core.util import read_json
 from .base import (Capabilities, EnginePlan, ProbeResult, RenderContext, RenderResult,
                    scene_content, scene_duration, scene_kind)
 
-CAPTURE = Path(__file__).resolve().parents[3] / "tools" / "capture_frames.mjs"
+from .capture import capture_timeout
+
+CAPTURE = resource("tools", "capture_frames.mjs")
 
 KINDS = ("text_card", "statistical_chart", "diagram", "algorithm_flow",
          "math_derivation", "neural_architecture")
@@ -66,6 +69,8 @@ class SvgAdapter:
         return ProbeResult.usable(version=version, reason=f"capture via {self.chrome}")
 
     def plan(self, scene: dict, identity: dict) -> EnginePlan:
+        if "act_spec" in scene_content(scene):
+            return EnginePlan.refuse("the scene is an act, which only the act engine draws")
         kind = scene_kind(scene)
         if kind not in KINDS:
             return EnginePlan.refuse(f"kind {kind!r} is not one this engine draws")
@@ -113,7 +118,7 @@ class SvgAdapter:
                            "--frames", str(frames), "--fps", str(ctx.fps),
                            "--width", str(ctx.width), "--height", str(ctx.height),
                            "--alpha", "1", "--seek", "1", "--scale", "1",
-                           "--chrome", str(self.chrome)], timeout=1800)
+                           "--chrome", str(self.chrome)], timeout=capture_timeout(frames))
             report = json.loads(capture.stdout.strip().splitlines()[-1])
             if not report.get("ok") or report.get("frames", 0) != frames:
                 raise MediaError(
@@ -210,14 +215,15 @@ class _Canvas:
 
     def add(self, markup: str, label: str = "", start: float = 0.0,
             grow: bool = False, origin: str | None = None,
-            at: float | None = None, until: float | None = None) -> None:
+            at: float | None = None, until: float | None = None,
+            fade: float | None = None) -> None:
         element_id = f"e{len(self.elements)}"
         style = f'opacity="0"'
         if grow and origin:
             style += f' style="transform-box:fill-box;transform-origin:{origin}"'
         self.parts.append(markup.replace("__ID__", f'id="{element_id}"').replace("__STYLE__", style))
         self.elements.append({"id": element_id, "label": label, "in": round(start, 3),
-                              "grow": grow, "at": at, "until": until})
+                              "grow": grow, "at": at, "until": until, "fade": fade})
 
 
 def _text(x: float, y: float, body: str, size: int, fill: str, font: str,
@@ -276,24 +282,21 @@ def build_page(scene: dict, identity: dict, width: int, height: int,
     def next_time() -> float:
         return 0.0
 
-    # Layout is anchored to the frame, not stacked from the margin: a title that
-    # drifts with the eyebrow's presence is how two lines end up on top of each
-    # other (seen in the first rendered frame).
-    title_size = _size(identity, 3)
-    title_baseline = height * 0.28
+    # Type is sized from the frame: headline about 6% of its height, body 3.5%.
+    headline, body, small = _type(height)
+    title_baseline = round(height * 0.14)
     if eyebrow:
-        canvas.add(_text(margin, title_baseline - title_size * 1.35, str(eyebrow).upper(),
-                         _size(identity, 0), dim, mono_font), label=str(eyebrow),
-                   start=next_time())
+        canvas.add(_text(margin, title_baseline - headline, str(eyebrow).upper(), small, dim,
+                         mono_font), label=str(eyebrow), start=next_time())
     if title:
-        canvas.add(_text(margin, title_baseline, str(title), title_size, ink, body_font,
-                         weight="500"), label=str(title), start=next_time())
-        rule_y = title_baseline + 22
+        canvas.add(_text(margin, title_baseline, str(title), headline, ink, body_font,
+                         weight="600"), label=str(title), start=next_time())
+        rule_y = title_baseline + round(height * 0.022)
         canvas.add(f'<line __ID__ __STYLE__ x1="{margin}" y1="{rule_y}" '
-                   f'x2="{margin + title_size * 3.2:.0f}" y2="{rule_y}" '
-                   f'stroke="{accent}" stroke-width="3"/>', label="rule", start=next_time())
+                   f'x2="{margin + headline * 3.2:.0f}" y2="{rule_y}" '
+                   f'stroke="{accent}" stroke-width="5"/>', label="rule", start=next_time())
 
-    top = title_baseline + 90
+    top = title_baseline + round(height * 0.045)
     facts: dict = {"kind": kind, "elements": [], "width": width, "height": height}
 
     if kind == "text_card" and content.get("figure") == "pairs":
@@ -314,8 +317,8 @@ def build_page(scene: dict, identity: dict, width: int, height: int,
 
     footnote = content.get("footnote") if stacked else None
     if footnote:
-        canvas.add(_text(margin, height - margin * 0.6, str(footnote), _size(identity, 0), dim,
-                         body_font), label=str(footnote), start=next_time())
+        canvas.add(_text(width - margin, height - round(height * 0.022), str(footnote), small, dim,
+                         body_font, anchor="end"), label=str(footnote), at=0.78)
 
     total = len(canvas.elements)
     if total:
@@ -357,9 +360,7 @@ def _pairs_card(canvas, content, identity, width, height, font, ink, dim, accent
     # margin: the ground is the frame, not a page with a diagram on it.
     grid_left, grid_right = width * 0.40, width * 1.02
     grid_top, grid_bottom = height * 0.06, height * 1.02
-    headline = max(24, round(height * 0.058))
-    body = max(20, round(height * 0.032))
-    small = max(20, round(height * 0.022))
+    headline, body, small = _type(height)
 
     # The type annotates the object: it sits in the left 40%, not above it. Each
     # baseline is derived from the size of the line above it, so a longer eyebrow
@@ -424,9 +425,10 @@ def _pairs_card(canvas, content, identity, width, height, font, ink, dim, accent
             canvas.add(f'<line __ID__ __STYLE__ x1="{points[other][0]:.1f}" '
                        f'y1="{points[other][1]:.1f}" x2="{x:.1f}" y2="{y:.1f}" '
                        f'stroke="{accent}" stroke-width="2" stroke-opacity="0.35"/>',
-                       label="")
+                       label="", at=0.04 + 0.6 * (index * (index - 1) / 2 + other) / pairs,
+                       fade=1.6)
         canvas.add(f'<circle __ID__ __STYLE__ cx="{x:.1f}" cy="{y:.1f}" r="{max(6, round(height * 0.008))}" fill="{ink}"/>',
-                   label=f"person {index + 1}")
+                   label=f"person {index + 1}", at=0.04 + 0.6 * (index * (index + 1) / 2) / pairs)
 
     canvas.add(_text(anchor_x, anchor_y, str(pairs), numeral, accent, font, weight="700"),
                label=f"{pairs} pairs", at=0.90)
@@ -435,16 +437,112 @@ def _pairs_card(canvas, content, identity, width, height, font, ink, dim, accent
                label="pairs label", at=0.90)
 
 
+def _type(height: int) -> tuple[int, int, int]:
+    """Headline, body and small sizes in pixels for this frame height."""
+    return round(height * 0.06), round(height * 0.035), round(height * 0.028)
+
+
+def _spread(index: int, count: int, first: float = 0.06, last: float = 0.72) -> float:
+    """When a part of the figure appears, as a fraction of the scene.
+
+    The figure is most of the ink, so it is well past half built by the midpoint and
+    still arriving after it.
+    """
+    return first + (last - first) * index / max(1, count - 1)
+
+
+def _by_height(values: list[float], first: float, last: float) -> list[float]:
+    """Reveal times spaced by how much each bar draws.
+
+    Spaced by count, the near-zero start of a rising curve leaves the frame still.
+    """
+    peak = max(map(abs, values), default=0.0) or 1.0
+    weights = [abs(value) + peak * 0.05 for value in values]
+    times, drawn = [], 0.0
+    for weight in weights:
+        times.append(first + (last - first) * drawn / sum(weights))
+        drawn += weight
+    return times
+
+
 def _text_card(canvas, content, identity, margin, top, width, height, font, ink, dim, accent, next_time):
-    lines = content.get("lines") or []
-    y = top + _size(identity, 2) * 1.4
-    for index, line in enumerate(lines[:6]):
-        size = _size(identity, 3) if index == 0 else _size(identity, 2)
-        color = ink if index == 0 else dim
-        for part in _wrap(line, max(20, int((width - 2 * margin) / (size * 0.52)))):
-            canvas.add(_text(margin, y, part, size, color, font), label=str(part), start=next_time())
-            y += size * 1.5
-        y += size * 0.4
+    _, body, _ = _type(height)
+    y = top + body
+    for index, line in enumerate((content.get("lines") or [])[:6]):
+        for part in _wrap(line, max(20, int((width - 2 * margin) / (body * 0.52)))):
+            canvas.add(_text(margin, y, part, body, ink if index == 0 else dim, font),
+                       label=str(part), at=0.02 + 0.03 * index)
+            y += round(body * 1.4)
+    figure = content.get("figure")
+    if not isinstance(figure, dict):
+        return
+    box = (margin, y - round(body * 0.4), width - margin, height - round(height * 0.07))
+    if figure.get("type") == "people":
+        _people(canvas, int(figure.get("count") or 0), box, accent)
+    elif figure.get("type") == "days":
+        _days(canvas, int(figure.get("count") or 0), box, dim)
+    elif figure.get("type") == "dots":
+        _dots(canvas, int(figure.get("count") or 0), int(figure.get("highlight") or 0), box,
+              accent, ink)
+
+
+def _people(canvas, count: int, box, fill: str) -> None:
+    """One figure per person, filling the box."""
+    left, top, right, bottom = box
+    count = max(1, min(count, 120))
+    rows = 1 if count <= 8 else 2 if count <= 30 else 4
+    cols = -(-count // rows)
+    cell_w, cell_h = (right - left) / cols, (bottom - top) / rows
+    gap = min(cell_w, cell_h) * 0.12
+    # Outlines: twenty three solid figures would bury the sentence above them.
+    line = min(cell_w, cell_h) * 0.085
+    for index in range(count):
+        row, col = divmod(index, cols)
+        cx = left + cell_w * (col + 0.5)
+        y = top + cell_h * row
+        head = min(cell_w * 0.20, cell_h * 0.13)
+        body_w = min(cell_w - gap, cell_h * 0.34)
+        body_top = y + head * 2 + gap * 0.5
+        body_h = max(head, y + cell_h - gap - body_top)
+        canvas.add(f'<g __ID__ __STYLE__><circle cx="{cx:.1f}" cy="{y + head:.1f}" r="{head:.1f}" fill="none" stroke="{fill}" stroke-width="{line:.1f}"/>'
+                   f'<rect x="{cx - body_w / 2:.1f}" y="{body_top:.1f}" width="{body_w:.1f}" '
+                   f'height="{body_h:.1f}" rx="{body_w * 0.42:.1f}" fill="none" stroke="{fill}" '
+                   f'stroke-width="{line:.1f}"/></g>',
+                   label=f"person {index + 1}", at=_spread(index, count))
+
+
+def _days(canvas, count: int, box, fill: str) -> None:
+    """One square per possible birthday."""
+    left, top, right, bottom = box
+    count = max(1, min(count, 1000))
+    cols = max(1, round((count * (right - left) / (bottom - top)) ** 0.5))
+    rows = -(-count // cols)
+    cell = min((right - left) / cols, (bottom - top) / rows)
+    left += ((right - left) - cell * cols) / 2
+    side = cell * 0.64
+    for col in range(cols):
+        squares = "".join(
+            f'<rect x="{left + cell * col:.1f}" y="{top + cell * row:.1f}" width="{side:.1f}" '
+            f'height="{side:.1f}" fill="{fill}"/>'
+            for row in range(rows) if row * cols + col < count)
+        canvas.add(f'<g __ID__ __STYLE__>{squares}</g>', label=f"days column {col + 1}",
+                   at=_spread(col, cols))
+
+
+def _dots(canvas, count: int, highlight: int, box, accent: str, ink: str) -> None:
+    """``count`` people as dots, the first ``highlight`` of them in the accent."""
+    left, top, right, bottom = box
+    count = max(1, min(count, 400))
+    cols = max(1, round((count * (right - left) / (bottom - top)) ** 0.5))
+    rows = -(-count // cols)
+    cell_w, cell_h = (right - left) / cols, (bottom - top) / rows
+    radius = min(cell_w, cell_h) * 0.38
+    for index in range(count):
+        row, col = divmod(index, cols)
+        canvas.add(f'<circle __ID__ __STYLE__ cx="{left + cell_w * (col + 0.5):.1f}" '
+                   f'cy="{top + cell_h * (row + 0.5):.1f}" r="{radius:.1f}" '
+                   f'fill="{accent if index < highlight else ink}"/>',
+                   label=f"dot {index + 1}", at=_spread(index, count))
 
 
 def _chart(canvas, content, identity, margin, top, width, height, body_font, mono_font,
@@ -454,53 +552,60 @@ def _chart(canvas, content, identity, margin, top, width, height, body_font, mon
     values = [float(v) for v in series.get("values", [])]
     if not values:
         return
-    plot_left, plot_right = margin + _size(identity, 1) * 3, width - margin
-    plot_top, plot_bottom = top + _size(identity, 2), height - margin * 1.5
+    _, body, small = _type(height)
+    plot_left, plot_right = margin + small * 3, width - margin
+    plot_top, plot_bottom = top + body * 2, height - round(height * 0.14)
     maximum = max(values) or 1.0
-    span = plot_right - plot_left
-    slot = span / max(1, len(values))
-    bar_w = min(slot * 0.62, 120)
-    baseline = plot_bottom
+    slot = (plot_right - plot_left) / len(values)
+    bar_w = min(slot * 0.6, 160)
 
     for tick in range(5):
         y = plot_bottom - (plot_bottom - plot_top) * tick / 4
         value = maximum * tick / 4
         canvas.add(f'<line __ID__ __STYLE__ x1="{plot_left}" y1="{y:.1f}" x2="{plot_right}" y2="{y:.1f}" '
-                   f'stroke="{grid}" stroke-width="1" opacity="0.7"/>',
-                   label=f"grid {value:.2f}", start=0.05)
-        canvas.add(_text(plot_left - 14, y + 5, f"{value:.2f}", _size(identity, 0), dim, mono_font,
-                         anchor="end"), label=f"axis {value:.2f}", start=0.05)
+                   f'stroke="{grid}" stroke-width="2"/>', label=f"grid {value:.2f}", at=0.01)
+        canvas.add(_text(plot_left - 14, y + small * 0.35, f"{value:.2f}", small, dim, mono_font,
+                         anchor="end"), label=f"axis {value:.2f}", at=0.01)
+
+    # The sweep is paced by how much each bar draws. Paced by count, the first dozen
+    # near-zero bars of a rising curve leave the frame still for a second.
+    reveal = _by_height(values, 0.03, 0.72)
 
     highlight = content.get("highlight_index")
-    # A chart with sixty bars cannot carry sixty axis labels. Labels are thinned
-    # to at most ten, and the highlighted bar always keeps its own value.
+    # Labels are thinned to at most ten, and the highlighted bar keeps its value.
     label_every = int(content.get("label_every") or max(1, round(len(values) / 10)))
     for index, (label, value) in enumerate(zip(labels, values)):
         x = plot_left + slot * index + (slot - bar_w) / 2
-        bar_h = (baseline - plot_top) * (value / maximum)
-        color = accent if (highlight is None or index == highlight) else grid
-        canvas.add(f'<rect __ID__ __STYLE__ x="{x:.1f}" y="{baseline - bar_h:.1f}" width="{bar_w:.1f}" '
-                   f'height="{max(1.0, bar_h):.1f}" fill="{color}" opacity="0.95" '
+        bar_h = (plot_bottom - plot_top) * (value / maximum)
+        color = accent if (highlight is None or index == highlight) else dim
+        when = reveal[index]
+        canvas.add(f'<rect __ID__ __STYLE__ x="{x:.1f}" y="{plot_bottom - bar_h:.1f}" width="{bar_w:.1f}" '
+                   f'height="{max(1.0, bar_h):.1f}" fill="{color}" '
                    f'style="transform-box:fill-box;transform-origin:bottom"/>',
-                   label=f"bar {label}", start=next_time(), grow=True, origin="bottom")
+                   label=f"bar {label}", at=when, grow=True, origin="bottom")
         if index == highlight or index % label_every == 0:
             value_text = f"{value:.2f}" if maximum <= 1 else f"{value:g}"
-            # The label recorded for QA is the text actually drawn: a check that
-            # looks for "0.51" on screen cannot match a label that says "value 23".
-            canvas.add(_text(x + bar_w / 2, baseline - bar_h - 14, value_text,
-                             _size(identity, 1), ink, mono_font, anchor="middle"),
-                       label=f"{value_text} ({label})", start=next_time())
-            canvas.add(_text(x + bar_w / 2, baseline + _size(identity, 1) * 1.4, label,
-                             _size(identity, 1), dim, body_font, anchor="middle"),
-                       label=f"label {label}", start=next_time())
+            marked = index == highlight
+            # Values sit on their bars only where nothing is highlighted: sixty
+            # neighbouring bars leave no room, and the axis already says the height.
+            # The highlighted value hangs to the left, over the shorter bars.
+            if marked or highlight is None:
+                canvas.add(_text(x + bar_w if marked else x + bar_w / 2, plot_bottom - bar_h - 18,
+                                 value_text, body if marked else small,
+                                 accent if marked else ink, mono_font,
+                                 anchor="end" if marked else "middle"),
+                           label=f"{value_text} ({label})", at=when)
+            if marked or highlight is None or abs(index - highlight) > 2:
+                canvas.add(_text(x + bar_w / 2, plot_bottom + small * 1.4, label, small,
+                                 accent if marked else dim, body_font, anchor="middle"),
+                           label=f"label {label}", at=when)
 
     for note in content.get("annotations") or []:
-        canvas.add(_text(margin, height - margin * 0.45, str(note), _size(identity, 1), dim, body_font),
-                   label=str(note), start=next_time())
+        canvas.add(_text(margin, height - round(height * 0.035), str(note), body, ink, body_font),
+                   label=str(note), at=0.74)
     if content.get("y_label"):
-        canvas.add(_text(plot_left - _size(identity, 1) * 2.4, plot_top - _size(identity, 1),
-                         str(content["y_label"]), _size(identity, 1), dim, body_font),
-                   label=str(content["y_label"]), start=next_time())
+        canvas.add(_text(margin, plot_top - body, str(content["y_label"]), small, dim, body_font),
+                   label=str(content["y_label"]), at=0.01)
 
 
 def _diagram(canvas, content, identity, margin, top, width, height, font, ink, dim, accent, grid, next_time):
@@ -558,18 +663,47 @@ def _flow(canvas, content, identity, margin, top, width, height, body_font, mono
 
 def _derivation(canvas, content, identity, margin, top, width, height, mono_font,
                 ink, dim, accent, next_time):
+    """The working across the top, and under it the quantity it computes, step by step."""
+    _, body, small = _type(height)
     lines = content.get("lines") or []
-    y = top + _size(identity, 3)
-    for line in lines:
+    series = content.get("series") or {}
+    values = [float(v) for v in series.get("values", [])]
+    y = top + body
+    for index, line in enumerate(lines):
         expression = str(line.get("expression", ""))
         note = line.get("note")
         color = accent if line.get("highlight") else ink
-        canvas.add(_text(width / 2, y, expression, _size(identity, 3), color, mono_font,
-                         anchor="middle"), label=expression, start=next_time())
+        when = 0.04 + 0.6 * index / max(1, len(lines))
+        canvas.add(_text(width / 2, y, expression, body, color, mono_font, anchor="middle"),
+                   label=expression, at=when)
         if note:
-            canvas.add(_text(width / 2, y + _size(identity, 1) * 1.3, str(note), _size(identity, 1),
-                             dim, mono_font, anchor="middle"), label=str(note), start=next_time())
-        y += _size(identity, 3) * 1.7 + (_size(identity, 1) * 1.2 if note else 0)
+            y += round(small * 1.4)
+            canvas.add(_text(width / 2, y, str(note), small, dim, mono_font, anchor="middle"),
+                       label=str(note), at=when)
+        y += round(body * 1.5)
+    if not values:
+        return
+    left, right = margin, width - margin
+    ceiling, floor = y + small, height - round(height * 0.08)
+    if content.get("y_label"):
+        canvas.add(_text(left, y + small, str(content["y_label"]), small, dim, mono_font),
+                   label=str(content["y_label"]), at=0.04)
+    maximum = max(values) or 1.0
+    slot = (right - left) / len(values)
+    labels = [str(x) for x in series.get("labels", [])]
+    reveal = _by_height(values, 0.04, 0.6)
+    for index, value in enumerate(values):
+        x = left + slot * index + slot * 0.14
+        bar_h = (floor - ceiling) * value / maximum
+        last = index == len(values) - 1
+        when = reveal[index]
+        canvas.add(f'<rect __ID__ __STYLE__ x="{x:.1f}" y="{floor - bar_h:.1f}" width="{slot * 0.72:.1f}" '
+                   f'height="{max(1.0, bar_h):.1f}" fill="{accent if last else dim}" '
+                   f'style="transform-box:fill-box;transform-origin:bottom"/>',
+                   label=f"step {index + 1}", at=when, grow=True, origin="bottom")
+        if index < len(labels) and (index % 4 == 0 or last):
+            canvas.add(_text(x + slot * 0.36, floor + small * 1.3, labels[index], small, dim,
+                             mono_font, anchor="middle"), label=f"label {labels[index]}", at=when)
 
 
 def _js_json(value) -> str:
@@ -632,7 +766,7 @@ def _page_shell(svg_body: str, elements: list[dict], width: int, height: int, du
       if (!el) continue;
       const age = t - item.in;
       if (item.until != null && t >= item.until) {{ el.style.opacity = 0; continue; }}
-      let p = Math.min(1, Math.max(0, age / FADE));
+      let p = Math.min(1, Math.max(0, age / (item.fade || FADE)));
       p = p * p * (3 - 2 * p);
       const q = Math.min(1, Math.max(0, age / RISE));
       const rise = (1 - (1 - Math.pow(1 - q, 3))) * 22;

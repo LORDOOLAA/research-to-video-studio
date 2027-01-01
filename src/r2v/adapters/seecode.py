@@ -15,12 +15,13 @@ import json
 import shutil
 from pathlib import Path
 
+from ..core.resources import resource
 from ..core.media import run
 from .base import (Capabilities, EnginePlan, ProbeResult, RenderContext, RenderResult,
                    scene_content, scene_duration, scene_kind)
 from .capture import capture_page
 
-CAPTURE = Path(__file__).resolve().parents[3] / "tools" / "capture_frames.mjs"
+CAPTURE = resource("tools", "capture_frames.mjs")
 
 
 class SeeCodeAdapter:

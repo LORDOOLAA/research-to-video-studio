@@ -12,7 +12,12 @@ import sys
 from pathlib import Path
 
 from . import __version__, pipeline
+from .adapters.actscene import prepare_acts
 from .adapters.registry import build_registry
+from .modules.research.claims import bind_script
+from .core import approvals
+from .core.approvals import require_approval
+from .core.freshness import digest, require_fresh
 from .core.artifacts import ArtifactStore
 from .core.config import Config
 from .core.errors import R2VError, StageError
@@ -297,13 +302,22 @@ def cmd_storyboard(args) -> int:
 def cmd_scenes(args) -> int:
     from .modules.direction import Selector, build_scenes, check_scenes
     config, project, store = _ctx(args)
+    require_fresh(store, "storyboard")
+    require_approval(project, store, "script")
     storyboard = store.read("storyboard")
     script = store.read("script")
+    storyboard = prepare_acts(storyboard, project.root, project.media_dir / "acts")
     registry = build_registry(config)
     selector = Selector(registry, config)
     scenes = build_scenes(storyboard, script, config.identity, selector, config,
                           episode=project.meta.get("title", ""))
     problems = check_scenes(scenes, storyboard, config)
+    # What an act shows is only known once it is expanded, so it is checked here.
+    if any("act_spec" in (e.get("content") or {}) for e in storyboard["scenes"]):
+        ledger = store.read("claims") if store.exists("claims") else {"claims": []}
+        unbound = bind_script(script, storyboard["scenes"], ledger)["unbound"]
+        if unbound:
+            raise StageError("an act shows numbers no claim carries:\n  " + "\n  ".join(unbound))
     store.write("scenes", scenes, producer="stage:scenes")
     project.mark("scenes", "done" if not problems else "blocked",
                  f"{len(scenes['scenes'])} scenes")
@@ -319,7 +333,12 @@ def cmd_render(args) -> int:
     from .adapters.base import RenderContext
     from .modules.video.composite import composite
     config, project, store = _ctx(args)
+    require_fresh(store, "scenes", "narration")
+    require_approval(project, store, "script")
     scenes = store.read("scenes")
+    # What this render is made from, before narration timing is folded in below.
+    sources = {"scenes": digest(scenes),
+               "narration": digest(store.read("narration")) if store.exists("narration") else None}
     registry = build_registry(config)
     # --only renders a subset, which is what a long episode needs when one scene
     # is being fixed: re-rendering twenty minutes to change one card is waste.
@@ -381,7 +400,7 @@ def cmd_render(args) -> int:
                         "facts": result.facts, "log": result.log})
 
     composed = composite(results, project.media_path("composite"), config) if results else []
-    record = {"scenes": results, "composed": composed, "failures": failures}
+    record = {"scenes": results, "composed": composed, "failures": failures, "sources": sources}
     previous_path = project.media_dir / "render" / "results.json"
     if getattr(args, "only", None) and previous_path.exists():
         # Merge a partial render into the previous record instead of dropping the
@@ -396,9 +415,15 @@ def cmd_render(args) -> int:
         order = [scene["id"] for scene in store.read("scenes")["scenes"]]
         record = {"scenes": [kept_scenes[i] for i in order if i in kept_scenes],
                   "composed": [kept_composed[i] for i in order if i in kept_composed],
-                  "failures": failures}
+                  "failures": failures, "sources": sources}
+        # Re-rendering one scene does not freshen the others.
+        if previous.get("sources") != sources:
+            record["scenes"] = [e for e in record["scenes"] if e["scene_id"] in {r["scene_id"] for r in results}]
+            record["composed"] = [e for e in record["composed"] if e["scene_id"] in {c["scene_id"] for c in composed}]
     atomic_write_json(previous_path, record)
-    project.mark("render", "done" if not failures else "partial",
+    missing = [scene["id"] for scene in store.read("scenes")["scenes"]
+               if scene["id"] not in {entry["scene_id"] for entry in record["composed"]}]
+    project.mark("render", "done" if not failures and not missing else "partial",
                  f"{len(results)} rendered, {len(failures)} failed")
     for entry in composed:
         check = entry.get("background_check", {})
@@ -413,12 +438,16 @@ def cmd_render(args) -> int:
 def cmd_narrate(args) -> int:
     from .modules.audio import build_provider, narrate
     config, project, store = _ctx(args)
+    require_fresh(store, "script")
+    require_approval(project, store, "script")
     script = store.read("script")
     provider_id = args.provider or config.get("audio.provider", "silent")
     provider = build_provider(provider_id, config)
     available, reason = provider.probe()
     if not available:
         raise StageError(f"voice provider {provider_id!r} is unavailable: {reason}")
+    if hasattr(provider, "prepare"):
+        provider.prepare(script, project.root / "voice")
     narration = narrate(script, project.media_path("narration"), provider, config,
                         voice=args.voice or "", speed=float(config.get("audio.speed", 1.0)))
     store.write("narration", narration, producer="stage:narrate")
@@ -431,9 +460,17 @@ def cmd_narrate(args) -> int:
 def cmd_assemble(args) -> int:
     from .modules.video.assemble import assemble, build_timeline
     config, project, store = _ctx(args)
+    require_fresh(store, "scenes", "narration")
     narration = store.read("narration")
     script = store.read("script")
     record = read_json(project.media_dir / "render" / "results.json")
+    now = {"scenes": digest(store.read("scenes")), "narration": digest(narration)}
+    if record.get("sources") != now:
+        raise StageError("the scenes or the narration changed after the render: run `r2v render` again")
+    missing = [scene["id"] for scene in store.read("scenes")["scenes"]
+               if scene["id"] not in {entry["scene_id"] for entry in record["composed"]}]
+    if missing:
+        raise StageError(f"these scenes are not rendered: {', '.join(missing)}")
     if record.get("failures"):
         raise StageError(
             "the render stage reported failures; fix them before assembling:\n  "
@@ -466,6 +503,7 @@ def cmd_assemble(args) -> int:
 def cmd_qa(args) -> int:
     from .modules.qa import run_checks
     config, project, store = _ctx(args)
+    require_fresh(store, "timeline")
     record = read_json(project.media_dir / "render" / "results.json")
     assemble_record = read_json(project.media_dir / "master" / "assemble.json")
     timeline = store.read("timeline")
@@ -500,9 +538,32 @@ def cmd_qa(args) -> int:
     return 0 if report["verdict"] != "fail" else 1
 
 
+def cmd_approve(args) -> int:
+    config, project, store = _ctx(args)
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        raise StageError("approval is for a person at a terminal; it cannot be piped or scripted")
+    if args.gate == "final":
+        require_fresh(store, "qa-report")
+        if store.read("qa-report")["verdict"] == "fail":
+            raise StageError("QA failed; fix that before approving the video")
+        print(f"Watch the whole video first: {store.read('timeline')['master']}")
+    else:
+        require_fresh(store, args.gate)
+        print(json.dumps(store.read(args.gate), indent=2, ensure_ascii=False))
+    answer = input(f"\nType 'approve' to approve the {args.gate} as shown: ")
+    if answer.strip() != "approve":
+        print("not approved")
+        return 1
+    entry = approvals.record(project, store, args.gate, args.by)
+    print(f"{args.gate} approved by {entry['by']}")
+    return 0
+
+
 def cmd_publish(args) -> int:
     from .modules.publish import build_kit
     config, project, store = _ctx(args)
+    require_fresh(store, "qa-report")
+    require_approval(project, store, "final")
     report = store.read("qa-report")
     if report["verdict"] == "fail":
         raise StageError("QA failed; refusing to prepare a publishing kit for an episode "
@@ -630,6 +691,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--voice", default=None)
     p.set_defaults(func=cmd_narrate)
 
+    p = sub.add_parser("approve", help="a person approves the claims, the script or the video")
+    p.add_argument("gate", choices=approvals.GATES)
+    p.add_argument("--by", required=True, help="your name")
+    p.set_defaults(func=cmd_approve)
     sub.add_parser("assemble", help="assemble the master video").set_defaults(func=cmd_assemble)
     sub.add_parser("qa", help="run the quality checks").set_defaults(func=cmd_qa)
 

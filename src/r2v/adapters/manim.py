@@ -36,7 +36,7 @@ class Scene_{scene_id}(Scene):
 class ManimAdapter:
     id = "manim"
     capabilities = Capabilities(
-        kinds=("math_derivation", "statistical_chart", "diagram", "neural_architecture"),
+        kinds=("math_derivation",),
         transparency=True,
         video_out=True,
         deterministic=True,
@@ -75,7 +75,8 @@ class ManimAdapter:
 
         media_dir = Path(ctx.media_dir) / "manim"
         media_dir.mkdir(parents=True, exist_ok=True)
-        run([self.binary, "render", "-t", "-qm", "--media_dir", str(media_dir),
+        run([self.binary, "render", "-t", "-r", f"{ctx.width},{ctx.height}", "--frame_rate", str(ctx.fps),
+             "--media_dir", str(media_dir),
              "--output_file", f"{scene['id']}", str(source)], timeout=3600, check=False)
 
         rendered = sorted(media_dir.rglob(f"{scene['id']}.mov")) or sorted(media_dir.rglob(f"{scene['id']}.mp4"))
@@ -93,7 +94,7 @@ class ManimAdapter:
             alpha=info["pix_fmt"].lower().startswith(("argb", "yuva")),
             duration_s=info["duration_s"],
             frames=int(round(info["duration_s"] * ctx.fps)),
-            log=f"manim render -t -qm -> {clip.name}",
+            log=f"manim render -t {ctx.width}x{ctx.height}@{ctx.fps} -> {clip.name}",
             facts={"source": str(source), "pix_fmt": info["pix_fmt"]},
             workdir=str(workdir),
         )
@@ -115,11 +116,6 @@ class ManimAdapter:
             body.append("        self.play(Write(group), run_time=min("
                         f"{duration:.2f} * 0.8, 2.5))")
             body.append(f"        self.wait(max(0.1, {duration:.2f} - 2.6))")
-        else:
-            label = json.dumps(str(content.get("title") or scene.get("intent", "")))
-            body.append(f'        title = Text({label}, color="{ink}", font_size=40)')
-            body.append("        self.play(FadeIn(title), run_time=1.0)")
-            body.append(f"        self.wait(max(0.1, {duration:.2f} - 1.0))")
         return TEMPLATE.format(scene_id=scene["id"], ground=ctx.ground, body="\n".join(body))
 
 

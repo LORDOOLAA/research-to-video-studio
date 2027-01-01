@@ -14,6 +14,19 @@ Last updated 2026-12-30, at version 0.1.0.
 | Pixel and sample checks (black frames, frozen clips, cuts, clipping, integrity, chapters, motion quality) | `tests/unit/test_media_checks.py`, 21 tests |
 | The full demo episode | six scenes rendered, assembled to an 86.8 s master, reviewed at four-second intervals and per-scene key frames, `verdict: pass_with_skips` (both skips are audio: the demo's narration is silent by design) |
 
+## Added on 2027-01-01, and how far each is verified
+
+| Area | Verified | Not verified |
+| --- | --- | --- |
+| Number check | unit tests, including near misses | whether a claim is true; claims with no number |
+| Stale stages, approvals | unit and end-to-end tests | approvals are a record, not a lock |
+| Act scenes in the pipeline | one act built, rendered and assembled by hand | its composition gate fails: an act's own ground and full-frame design do not fit the SVG layout limits |
+| Installed package | the CI wheel job's commands, run locally | the job on GitHub |
+| Manim resolution, OpenAlex key | by reading the code | not run |
+
+Still open: YouTube upload, a real voice, a real episode from a real paper, deterministic
+capture for engines that animate with CSS.
+
 ## Written but not verified here
 
 | Area | Why | What would verify it |
@@ -39,3 +52,8 @@ the demo and 0.0 ms in the synthetic fixture.
    The acoustic sync check is therefore skipped on the demo, and is proven
    separately by the toned-track integration test.
 3. **The publishing kit is not uploaded anywhere**, by design.
+
+Also fixed the same day: the background check passed any clip that was one flat colour,
+whatever the colour. It now has to be within the delta of the channel ground. Act scenes,
+which paint their own dark ground, therefore fail `visual.background` as well as
+`visual.composition`.

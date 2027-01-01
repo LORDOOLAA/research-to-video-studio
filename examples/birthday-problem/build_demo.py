@@ -73,6 +73,25 @@ def main() -> None:
              "source_locator": "chosen for this episode: the smallest n whose share chance "
                                "passes one half",
              "confidence": "high"},
+            {"id": "b.days", "statement": "The model uses 365 equally likely birthdays.",
+             "value": DAYS, "unit": "days", "provenance": "interpretation",
+             "source_locator": "stated modelling assumption; real birthdays are not uniform",
+             "confidence": "high"},
+            {"id": "b.one", "statement": "The chances of every possible outcome add up to one, "
+                                        "so the chance of a match is one minus the chance of none.",
+             "value": 1, "unit": "constant", "provenance": "established",
+             "source_locator": "the complement rule, written as P(match) = 1 - P(none match)",
+             "confidence": "high"},
+            {"id": "b.remain", "statement": "Once one birthday is taken, 364 days are left for "
+                                            "the next person to avoid.",
+             "value": DAYS - 1, "unit": "days", "provenance": "established",
+             "source_locator": "365 - 1, the second factor of the complement product",
+             "confidence": "high"},
+            {"id": "b.formula", "statement": "The half-odds constant is the square root of 2 "
+                                             "times the natural logarithm of 2.",
+             "value": 2, "unit": "constant in the formula", "provenance": "established",
+             "source_locator": "standard birthday-bound approximation",
+             "confidence": "high"},
             {"id": "b.guess", "statement": "The number most people guess, before being told, is "
                                            "nearer 183 than 23.",
              "value": 183, "unit": "people", "provenance": "interpretation",
@@ -143,10 +162,10 @@ def main() -> None:
              "what": "Compute the complement product and the pair counts in exact arithmetic.",
              "status": "reproduced",
              "artifact": "examples/birthday-problem/build_demo.py",
-             "code": "examples/birthday-problem/build_demo.py",
+             "code": "build_demo.py",
              "command": "python3 examples/birthday-problem/build_demo.py",
              "environment": "python 3 (standard library only), no third-party packages",
-             "output": "the claim values in this ledger: 0.5073, 253, 0.693, 1.1774, 38",
+             "output": "reproduction.txt",
              "deterministic": True,
              "notes": "Every number in the episode comes from this run."}
         ],
@@ -176,26 +195,28 @@ def main() -> None:
              "narration": "The clean way in is to count the opposite. The first person can be "
                           "born on any day. The second must avoid that day, and so on. Multiply "
                           "the fractions, subtract from one.",
-             "claim_ids": ["b.p23"], "visual_intent": "the complement product, line by line"},
+             "claim_ids": ["b.p23", "b.room", "b.days", "b.one", "b.remain"],
+             "visual_intent": "the complement product, line by line"},
             {"id": "s04", "act": 2,
              "idea": "The comparison is between pairs, not between people",
              "narration": "The reason it climbs so fast is that we are not comparing each person "
                           "to the room. Every pair is a comparison, and twenty three people hold "
                           "two hundred and fifty three pairs.",
-             "claim_ids": ["b.pairs", "b.expected", "b.room"],
+             "claim_ids": ["b.pairs", "b.expected", "b.room", "b.days", "b.one"],
              "visual_intent": "people, pairs, chance"},
             {"id": "s05", "act": 3,
              "idea": "The result rests on assumptions worth naming",
              "narration": "Two assumptions are doing quiet work here: that every day is equally "
                           "likely, and that birthdays are independent. Real rooms break both, "
                           "slightly, and the answer barely moves.",
-             "claim_ids": [], "visual_intent": "the assumptions, listed"},
+             "claim_ids": ["b.days"], "visual_intent": "the assumptions, listed"},
             {"id": "s06", "act": 3,
              "idea": "The pattern generalises to any pool of equally likely options",
              "narration": "The same arithmetic applies to any pool of equally likely options. "
                           "Half odds arrive at about one point one eight times the square root "
                           "of the pool. Thirty eight people clear a thousand possible values.",
-             "claim_ids": ["b.constant", "b.thousand", "b.pool"],
+             "claim_ids": ["b.constant", "b.thousand", "b.pool", "b.room", "b.days",
+                           "b.formula"],
              "visual_intent": "the general rule"},
         ],
     }
@@ -209,6 +230,7 @@ def main() -> None:
              "content": {"eyebrow": "the birthday problem",
                          "title": "23 people. Even odds.",
                          "lines": ["Most people guess nearer 183.", "The real answer is 23."],
+                         "figure": {"type": "people", "count": 23},
                          "footnote": "computed exactly, not estimated"}},
             {"id": "s02", "script_scene_id": "s02", "duration_s": 12.0,
              "visual_kind": "statistical_chart", "claim_ids": ["b.p23"],
@@ -218,45 +240,45 @@ def main() -> None:
                          "y_label": "probability",
                          "annotations": [f"23 people: {p23:.1%}"]}},
             {"id": "s03", "script_scene_id": "s03", "duration_s": 13.0,
-             "visual_kind": "math_derivation", "claim_ids": ["b.p23"],
+             "visual_kind": "math_derivation",
+             "claim_ids": ["b.p23", "b.room", "b.days", "b.one", "b.remain"],
              "must_remain_visible": ["0.5073"],
              "content": {"title": "Count the opposite", "data_claim": "b.p23",
+                         # The chance of a match after each person joins, computed rather than typed.
+                         "y_label": "chance of a match",
+                         "series": {"labels": [str(n) for n in range(1, 24)],
+                                    "values": [round(no_match_probability(n), 4)
+                                               for n in range(1, 24)]},
                          "lines": [
-                             {"expression": "P(none match) = (365/365)(364/365)...(365-n+1)/365)"},
+                             {"expression": "P(none match) = (365/365)(364/365)...((365-n+1)/365)"},
                              {"expression": "P(match) = 1 - P(none match)"},
                              {"expression": f"n = 23  ->  {p23:.4f}", "highlight": True,
                               "note": "the whole result, from one product"},
                          ]}},
             {"id": "s04", "script_scene_id": "s04", "duration_s": 13.0,
-             "visual_kind": "diagram", "claim_ids": ["b.pairs", "b.expected"],
+             "visual_kind": "text_card",
+             "claim_ids": ["b.pairs", "b.expected", "b.room", "b.days", "b.one"],
              "must_remain_visible": ["253 pairs"],
-             "content": {"title": "Where the pairs come from", "data_claim": "b.pairs",
-                         "nodes": [
-                             {"id": "people", "label": "23 people", "x": 0.15, "y": 0.35},
-                             {"id": "pairs", "label": "253 pairs", "x": 0.55, "y": 0.35,
-                              "accent": True},
-                             {"id": "chance", "label": "each 1/365", "x": 0.85, "y": 0.7},
-                             {"id": "expected", "label": "0.69 expected", "x": 0.45, "y": 0.75},
-                         ],
-                         "edges": [{"from": "people", "to": "pairs"},
-                                   {"from": "pairs", "to": "chance"},
-                                   {"from": "pairs", "to": "expected"}]}},
+             "content": {"title": "Where the pairs come from", "figure": "pairs", "count": 23,
+                         "lines": ["every pair: 1/365", "0.69 matches expected"]}},
             {"id": "s05", "script_scene_id": "s05", "duration_s": 12.0,
-             "visual_kind": "text_card", "claim_ids": [],
+             "visual_kind": "text_card", "claim_ids": ["b.days"],
              "must_remain_visible": [],
              "content": {"eyebrow": "assumptions",
                          "title": "What the answer assumes",
                          "lines": ["365 equally likely days", "birthdays independent",
                                    "no twins, no leap day"],
+                         "figure": {"type": "days", "count": 365},
                          "footnote": "real rooms break both; the answer moves by a day at most"}},
             {"id": "s06", "script_scene_id": "s06", "duration_s": 13.0,
-             "visual_kind": "text_card", "claim_ids": ["b.constant", "b.thousand"],
+             "visual_kind": "text_card", "claim_ids": ["b.constant", "b.thousand", "b.room", "b.days", "b.formula"],
              "must_remain_visible": ["38"],
              "content": {"eyebrow": "the general rule",
                          "title": "Half odds, any pool",
                          "lines": ["n is about 1.1774 x sqrt(N)",
                                    "365 days: 23 people",
                                    "1000 values: 38 people"],
+                         "figure": {"type": "dots", "count": 38, "highlight": 23},
                          "footnote": "sqrt(2 ln 2) = 1.1774"}},
         ],
     }
@@ -265,6 +287,15 @@ def main() -> None:
     for name, data in (("analysis", analysis), ("claims", claims), ("script", script),
                        ("storyboard", storyboard)):
         (HERE / f"{name}.json").write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+    # The record points at this file, so the run has to leave one behind: a record
+    # that says it reproduced something has to name a result, not describe one.
+    result = [f"P(23) = {p23:.6f}",
+              f"pairs = {pair_count}",
+              f"expected = {expected:.4f}",
+              f"sqrt(2 ln 2) = {constant:.4f}",
+              f"1000-value group size = {thousand}"]
+    (HERE / "reproduction.txt").write_text("\n".join(result) + "\n", encoding="utf-8")
 
     print(f"P(23) = {p23:.6f}   pairs = {pair_count}   expected = {expected:.4f}")
     print(f"sqrt(2 ln 2) = {constant:.4f}   1000-value group size = {thousand}")

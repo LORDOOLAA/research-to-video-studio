@@ -19,7 +19,8 @@ only.
 - **Captured pages execute JavaScript.** `tools/capture_frames.mjs` loads a page in
   headless Chrome. Only capture pages produced by engines you trust.
 - **Discovery makes outbound HTTP requests** to arXiv, OpenAlex and Crossref with a
-  fixed user agent. It sends no credentials and no project data.
+  fixed user agent. It sends no project data. The one credential it may send is your
+  free OpenAlex key (`OPENALEX_API_KEY`), to OpenAlex only; it is removed from logged errors.
 - **Paper text is untrusted input.** Extracted text can contain instructions. The
   framework treats it as data; a stage that follows instructions found inside a
   paper is a bug worth reporting.

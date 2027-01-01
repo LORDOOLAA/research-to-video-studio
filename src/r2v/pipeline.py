@@ -6,10 +6,15 @@ wait for an artifact, which is what keeps the framework model-agnostic and free.
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import re
+import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .core.resources import resource
+from .core.approvals import require_approval
 from .core.artifacts import ArtifactStore
 from .core.config import Config
 from .core.errors import StageError
@@ -43,6 +48,7 @@ STAGES: list[StageSpec] = [
     StageSpec("research", "analysis", ["evaluation"], True,
               "Read the paper properly: method, results, limitations, and what you tried yourself.",
               "Write `analysis.json`. Separate what the paper claims from what you reproduced; "
+              "`code` must be the path of the file you ran, next to analysis.json. "
               "record every reproduction with an id and a status so claims can point at it."),
     StageSpec("verify", "claims", ["analysis"], True,
               "Build the claims ledger every on-screen number must trace to.",
@@ -61,12 +67,12 @@ STAGES: list[StageSpec] = [
               "Build scene/1 specifications and choose an engine for each.",
               "Run `r2v scenes build`. Refusals are recorded per engine so you can see why a "
               "scene went where it did."),
-    StageSpec("render", "timeline", ["scenes"], False,
-              "Render every scene and composite it onto the channel ground.",
-              "Run `r2v render`."),
     StageSpec("narrate", "narration", ["script"], False,
               "Produce one audio file per scene and measure it.",
               "Run `r2v narrate --provider silent` (or a real provider)."),
+    StageSpec("render", "timeline", ["scenes", "narrate"], False,
+              "Render every scene and composite it onto the channel ground.",
+              "Run `r2v render`."),
     StageSpec("assemble", "timeline", ["render", "narrate"], False,
               "Place clips on the narration timeline and master the result.",
               "Run `r2v assemble`."),
@@ -83,7 +89,7 @@ COGNITIVE = {stage.name for stage in STAGES if stage.cognitive}
 
 
 def schemas_dir() -> Path:
-    return Path(__file__).resolve().parents[2] / "schemas"
+    return resource("schemas")
 
 
 def open_store(project: Project) -> ArtifactStore:
@@ -113,14 +119,19 @@ def prepare(project: Project, store: ArtifactStore, stage_name: str, config: Con
     for name in stage.needs:
         if store.exists(name):
             inputs[name] = store.read(name)
-    prompt = _prompt(stage, inputs, config, store)
+    prompt = _prompt(stage, inputs, config, store, out_dir)
     provider = _provider(config)
     result = provider.complete(prompt, store.schema(stage.artifact), out_dir)
     return {"stage": stage_name, "artifact": stage.artifact, "inputs": list(inputs),
             **result}
 
 
-def _prompt(stage: StageSpec, inputs: dict, config: Config, store: ArtifactStore) -> str:
+# Above this many characters an input goes in its own file, whole.
+INLINE_LIMIT = 12_000
+
+
+def _prompt(stage: StageSpec, inputs: dict, config: Config, store: ArtifactStore,
+            out_dir: Path) -> str:
     identity = config.identity
     lines = [
         f"# Stage: {stage.name}",
@@ -156,9 +167,14 @@ def _prompt(stage: StageSpec, inputs: dict, config: Config, store: ArtifactStore
         lines.append("_No upstream artifacts; this stage starts from the request._")
     for name, data in inputs.items():
         lines.append(f"### {name}")
-        lines.append("```json")
-        lines.append(json.dumps(data, indent=2)[:12000])
-        lines.append("```")
+        text = json.dumps(data, indent=2, ensure_ascii=False)
+        if len(text) <= INLINE_LIMIT:
+            lines += ["```json", text, "```"]
+        else:
+            whole = Path(out_dir) / f"input-{name}.json"
+            whole.write_text(text, encoding="utf-8")
+            lines.append(f"Too long to include here ({len(text)} characters). Read the whole of "
+                         f"`{whole}` before writing anything.")
         lines.append("")
     return "\n".join(lines)
 
@@ -180,13 +196,70 @@ def submit(project: Project, store: ArtifactStore, stage_name: str, path: str | 
         data = data["data"]  # accept an artifact envelope as well as bare data
 
     problems = store.validate(stage.artifact, data) + cross_checks(stage_name, data, store)
+    evidence = []
+    if stage_name == "research" and not problems:
+        evidence, problems = _find_evidence(data, Path(path).resolve().parent, project.root.resolve())
     if problems:
         raise StageError(
             f"{stage_name!r} was refused; nothing was stored:\n  " + "\n  ".join(problems)
         )
+    # After the content checks, so a wrong script is told what is wrong with it first.
+    if stage_name == "story" and store.exists("claims"):
+        require_approval(project, store, "claims")
+    for record, source in evidence:
+        # Keep a copy with the project, so the record still points at something
+        # after the folder it was submitted from has gone.
+        safe = re.sub(r"[^A-Za-z0-9._-]+", "_", record["id"]).strip(".") or "record"
+        kept = project.artifacts_dir / "reproductions" / safe / source.name
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, kept)
+        record["code_sha256"] = hashlib.sha256(kept.read_bytes()).hexdigest()
     written = store.write(stage.artifact, data, producer=f"stage:{stage_name}")
     project.mark(stage_name, "done", f"submitted {Path(path).name}")
     return written
+
+
+def _resolve_inside(named: str, roots) -> Path | None:
+    """A non-empty file inside one of the roots, or nothing."""
+    for root in roots:
+        try:
+            candidate = (root / named).resolve()
+            if candidate.is_relative_to(root) and candidate.is_file() and candidate.stat().st_size:
+                return candidate
+        except (OSError, ValueError):
+            continue
+    return None
+
+
+def _find_evidence(analysis: dict, *roots: Path) -> tuple[list, list[str]]:
+    """The code file behind each record that says something ran, and what came out.
+
+    This proves the files exist. It does not prove the code ran or that running it
+    produced that output, and nothing is executed here.
+    """
+    found, problems = [], []
+    for record in analysis.get("reproductions", []) or []:
+        status = record.get("status")
+        if status not in ("reproduced", "attempted", "failed"):
+            continue
+        rid = record.get("id", "?")
+        named = str(record.get("code", "")).strip()
+        source = _resolve_inside(named, roots)
+        if source is None:
+            problems.append(
+                f"reproduction {rid!r}: code must be the path of a non-empty file "
+                f"next to the submitted analysis or inside the project, not {named[:80]!r}")
+        else:
+            found.append((record, source))
+        if status == "reproduced":
+            # A record that says it reproduced something has to point at the result.
+            # Prose in the output field is a description of a result, not one.
+            written = str(record.get("output", "")).strip()
+            if _resolve_inside(written, roots) is None:
+                problems.append(
+                    f"reproduction {rid!r}: output must be the path of a non-empty file "
+                    f"next to the submitted analysis or inside the project, not {written[:80]!r}")
+    return found, problems
 
 
 def cross_checks(stage_name: str, data: dict, store: ArtifactStore) -> list[str]:
@@ -206,21 +279,21 @@ def cross_checks(stage_name: str, data: dict, store: ArtifactStore) -> list[str]
     elif stage_name == "verify":
         analysis = store.read("analysis") if store.exists("analysis") else None
         problems += verify_claims(data, analysis)
-    elif stage_name == "storyboard":
-        # The numbers in the picture and in the narration have to come from the
-        # ledger, checked here so a fabricated sentence cannot reach a render.
-        from .modules.research.claims import bind_script
-        script = store.read("script") if store.exists("script") else {"scenes": []}
-        ledger = store.read("claims") if store.exists("claims") else {"claims": []}
-        report = bind_script(script, data.get("scenes") or [], ledger)
-        problems += report["unbound"]
     elif stage_name == "story":
         ledger = store.read("claims") if store.exists("claims") else None
         problems += check_script(data, ledger)
     elif stage_name == "storyboard":
-        if store.exists("script"):
-            script = store.read("script")
-            ledger = store.read("claims") if store.exists("claims") else None
+        # One branch for both gates. There used to be two ``elif`` branches with the
+        # same condition, so the structural check below never ran.
+        from .modules.research.claims import bind_script
+        script = store.read("script") if store.exists("script") else None
+        ledger = store.read("claims") if store.exists("claims") else None
+        # The numbers in the picture and in the narration have to come from the
+        # ledger, checked here so a fabricated sentence cannot reach a render.
+        report = bind_script(script or {"scenes": []}, data.get("scenes") or [],
+                             ledger or {"claims": []})
+        problems += report["unbound"]
+        if script is not None:
             # Coverage and claim checks only. Duration policy belongs to the
             # channel configuration at storyboard-build time; a submission gate
             # that hard-codes a scene-length floor refuses legitimate short scenes.

@@ -44,17 +44,16 @@
   },
   "engines": {
     "allow": [
+      "act",
       "svg",
       "manim",
       "seecode",
       "anima",
-      "anatomy",
-      "factory",
-      "teardown",
-      "mock"
+      "anatomy"
     ],
     "deny": [],
     "preferences": {
+      "act": 5.0,
       "svg": 1.0,
       "manim": 1.0,
       "seecode": 0.9,

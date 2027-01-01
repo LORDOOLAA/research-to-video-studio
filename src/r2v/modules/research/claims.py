@@ -141,7 +141,7 @@ def by_provenance(ledger: dict) -> dict[str, int]:
 import re  # noqa: E402 - kept next to the check that uses it
 
 NUMBER_RE = re.compile(r"(?<![\w.])(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?")
-PERCENT = re.compile(r"\s*(%|percent|per cent)", re.IGNORECASE)
+PERCENT = re.compile(r"\s*(%|percent\b|per cent\b)", re.IGNORECASE)
 
 
 def _canonical(value: str) -> str:
@@ -153,60 +153,94 @@ def _canonical(value: str) -> str:
     return f"{number:.10g}"
 
 
-def _accepted_values(claim: dict) -> list[float]:
-    """The claim's value as numbers, in its own scale and in percent form."""
-    out: list[float] = []
+# A number on its own is not a claim about a scale. "253 pairs" spoken as "253
+# percent" is a hundredfold misreading of what the ledger says, and comparing the bare
+# digits cannot see it. Every comparison below is therefore (number, kind), where the
+# kind is how the sentence wrote the number - "percent" when a % or the word follows,
+# "plain" otherwise - and the claim's unit decides which forms of its own value are
+# legitimate.
+PERCENT_UNITS = {"percent", "percentage", "%", "per cent"}
+PROPORTION_UNITS = {"probability", "fraction", "proportion", "share", "ratio"}
+
+
+def _unit_kind(unit) -> str:
+    """How a claim's unit behaves when its value is spoken."""
+    text = str(unit or "").strip().lower()
+    if text in PERCENT_UNITS:
+        return "percent"
+    if text in PROPORTION_UNITS:
+        return "proportion"
+    return "plain"
+
+
+def _claim_values(claim: dict) -> list[float]:
+    """The claim's own value as numbers, in the claim's own scale."""
     raw = claim.get("value")
     if raw is None:
-        return out
-    for candidate in (raw, *re.findall(r"-?\d+(?:\.\d+)?", str(raw))):
-        try:
-            number = float(str(candidate).replace(",", ""))
-        except ValueError:
-            continue
-        out.extend([number, number * 100, number / 100])
-    return out
-
-
-def _matches(spoken: str, claim_values: list[float]) -> bool:
-    """A number spoken aloud is rounded: 1.177 has to accept a ledger's 1.1774."""
+        return []
+    # "1,000" is one number, and so is "1e-5": pick digits out of the text only
+    # when the value as a whole is not a number.
+    text = re.sub(r"(?<=\d),(?=\d{3})", "", str(raw).strip())
     try:
-        value = float(spoken)
+        return [float(text)]
     except ValueError:
+        return [float(found) for found in re.findall(r"-?\d+(?:\.\d+)?", text)]
+
+
+def _close(spoken: float, literal: str, accepted: float) -> bool:
+    """Exact, or an honest rounding of a value that is not a whole number.
+
+    A relative tolerance is not rounding: 0.5% accepted "254 pairs" for 253 and
+    "1921" for 1912. A rounded figure has to equal the claim at the precision it was
+    spoken with, and needs two significant digits, so that "1" is not 0.5073.
+    """
+    if abs(spoken - accepted) <= abs(accepted) * 1e-9 + 1e-12:
+        return True
+    if abs(accepted - round(accepted)) < 1e-9:
         return False
-    for accepted in claim_values:
-        if abs(value - accepted) <= max(abs(accepted) * 0.005, 1e-9):
+    if len(literal.replace(".", "").lstrip("0")) < 2:
+        return False
+    decimals = len(literal.partition(".")[2])
+    return abs(spoken - accepted) <= 0.5 * 10 ** -decimals + 1e-12
+
+
+def _claim_accepts(claim: dict, number: float, literal: str, kind: str) -> bool:
+    """May this claim's value be spoken as this number, written this way?"""
+    unit = _unit_kind(claim.get("unit"))
+    for value in _claim_values(claim):
+        if unit == "proportion":
+            # A proportion is written as a fraction or as a percentage of it.
+            forms = {"plain": value, "percent": value * 100}
+        elif unit == "percent":
+            forms = {"percent": value, "plain": value / 100}
+        else:
+            # A count, a duration, a multiplier: the plain number and nothing else.
+            forms = {"plain": value}
+            # With no unit declared, a value strictly between 0 and 1 reads as a
+            # fraction, so its percentage is the same number. Nothing else does.
+            if not str(claim.get("unit") or "").strip() and 0 < abs(value) < 1:
+                forms["percent"] = value * 100
+        if kind in forms and _close(number, literal, forms[kind]):
             return True
     return False
 
 
-def _accepted_numbers(claim: dict) -> set[str]:
-    """Every form a claim's value may legitimately appear in, including percent."""
-    out: set[str] = set()
-    raw = claim.get("value")
-    if raw is None:
-        return out
-    for candidate in (raw, *re.findall(r"-?\d+(?:\.\d+)?", str(raw))):
-        out.add(_canonical(candidate))
-        try:
-            number = float(str(candidate).replace(",", ""))
-        except ValueError:
-            continue
-        # A ledger value of 0.5073 is spoken as 50.73%, and the reverse, so both
-        # directions are accepted. The point is the number, not its notation.
-        out.add(_canonical(str(number * 100)))
-        out.add(_canonical(str(number / 100)))
-    return out
+def spoken_numbers(text: str) -> list[dict]:
+    """The numbers in a sentence, canonicalised, with how each one was written.
 
-
-def spoken_numbers(text: str) -> list[str]:
-    """The numbers in a sentence, canonicalised, with the percent form kept apart."""
+    ``kind`` is present only when the number is written as a percentage, so a plain
+    number keeps the shape this function has always returned.
+    """
     found = []
     for match in NUMBER_RE.finditer(str(text or "")):
         literal = match.group(0)
         percent = PERCENT.match(str(text or "")[match.end():])
-        found.append({"text": literal + (percent.group(1) if percent else ""),
-                      "number": _canonical(literal)})
+        entry = {"text": literal + (percent.group(1) if percent else ""),
+                 "literal": literal.replace(",", ""),
+                 "number": _canonical(literal)}
+        if percent:
+            entry["kind"] = "percent"
+        found.append(entry)
     return found
 
 
@@ -225,17 +259,35 @@ def _data_claims(value, key: str = "") -> set[str]:
     return found
 
 
-def _walk_data(value, key: str = ""):
-    """Like _walk, but a subtree that declares a data_claim is that claim's data."""
+# Inside a picture that declares a data_claim, only the numbers it actually plots
+# belong to that claim: the series values and the axis tick labels. A title, an
+# eyebrow, a footnote, a line of working or an annotation is a sentence a viewer
+# reads, and it is checked like one. Exempting the whole subtree was how "Proven in
+# 99% of rooms" passed.
+DATA_KEYS = {"values", "labels", "ticks", "tick_labels", "tickvalues", "points"}
+
+
+def _is_number(value) -> bool:
+    try:
+        float(str(value).strip().replace(",", "").rstrip("%"))
+    except ValueError:
+        return False
+    return True
+
+
+def _walk_data(value, key: str = "", declared: bool = False):
+    """Like _walk, but the numeric data a picture declares is its claim's, not a claim."""
     if isinstance(value, dict):
         if isinstance(value.get("data_claim"), str) and value["data_claim"].strip():
-            return
+            declared = True
         for name, item in value.items():
-            yield from _walk_data(item, name)
+            yield from _walk_data(item, name, declared)
     elif isinstance(value, list):
         for item in value:
-            yield from _walk_data(item, key)
+            yield from _walk_data(item, key, declared)
     elif isinstance(value, (str, int, float)) and key not in LAYOUT_KEYS:
+        if declared and key in DATA_KEYS and _is_number(value):
+            return
         yield value
 
 
@@ -245,7 +297,9 @@ def number_binding(scenes: list[dict], ledger: dict, storyboard: list[dict] | No
     on_screen = {}
     declared: dict[str, set[str]] = {}
     for scene in storyboard or []:
-        content = (scene.get("visual") or {}).get("content") or {}
+        # A storyboard scene keeps ``content`` at the top level; a built scene keeps
+        # it under ``visual``. Reading only one of them made the submit gate blind.
+        content = (scene.get("visual") or {}).get("content") or scene.get("content") or {}
         # A chart plots a computed series: its sixty numbers are one computation,
         # not sixty assertions. The picture declares which claim produced them, and
         # that claim has to be one the scene actually cites.
@@ -254,11 +308,6 @@ def number_binding(scenes: list[dict], ledger: dict, storyboard: list[dict] | No
     unbound, checked = [], 0
     for scene in scenes:
         cited = [claims[cid] for cid in scene.get("claim_ids") or [] if cid in claims]
-        accepted: set[str] = set()
-        accepted_values: list[float] = []
-        for claim in cited:
-            accepted |= _accepted_numbers(claim)
-            accepted_values.extend(_accepted_values(claim))
         cited_ids = {claim["id"] for claim in cited}
         for name in sorted(declared.get(scene.get("id"), set()) - cited_ids):
             unbound.append(f"{scene.get('id', '?')}: the picture says its numbers come from "
@@ -267,7 +316,14 @@ def number_binding(scenes: list[dict], ledger: dict, storyboard: list[dict] | No
         candidates = spoken_numbers(text) + word_numbers(text)
         for found in candidates:
             checked += 1
-            if found["number"] not in accepted and not _matches(found["number"], accepted_values):
+            try:
+                number = float(found["number"])
+            except ValueError:
+                number = None
+            if number is None or not any(
+                    _claim_accepts(claim, number, found.get("literal", found["number"]),
+                                   found.get("kind", "plain"))
+                    for claim in cited):
                 unbound.append(f"{scene.get('id', '?')}: {found['text']!r} appears in the "
                                f"{'picture' if found['text'] in on_screen.get(scene.get('id'), '') else 'narration'} "
                                f"but no claim it cites carries that value")
@@ -278,7 +334,10 @@ def number_binding(scenes: list[dict], ledger: dict, storyboard: list[dict] | No
 # Keys whose numbers are layout, not data: a node at x 0.3 is not a claim.
 LAYOUT_KEYS = {"x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r", "width", "height",
                "w", "h", "size", "px", "opacity", "scale", "rotation", "stroke",
-               "stroke_width", "font_size", "order", "index", "id", "duration_s"}
+               "stroke_width", "font_size", "order", "index", "highlight_index", "id",
+               "act_spec", "act_narration", "act_file", "act_sha256", "act_spec_sha256",
+               "act_narration_sha256",
+               "duration_s"}
 
 
 def _walk(value, key: str = ""):
@@ -368,33 +427,51 @@ def _run_value(tokens: list[str]) -> float | None:
     return value
 
 
+CHECKED_AFTER = {"times", "percent", "fold"}
+
+
 def word_numbers(text: str) -> list[dict]:
     """Number phrases written as words, in the order they appear.
 
     A lone "one" or "a" is not treated as a number: "subtract from one" and "one of
     them" are English, not arithmetic. A run has to be either more than one word or
     a number other than one to count.
+
+    A small word is read when the sentence makes it arithmetic rather than grammar:
+    "nine times", "eight out of ten", "three-fold". "two of them share a birthday"
+    is still left alone. ``kind`` is present only for a percentage.
     """
     tokens = WORD_TOKEN.findall(str(text or ""))
     found: list[dict] = []
     run: list[str] = []
-    for token in tokens + [""]:
+    run_at = -1
+    for index, token in enumerate(tokens + [""]):
         lowered = token.lower()
         if lowered in UNITS or lowered in TENS or lowered in SCALES or (
                 lowered in CONNECTORS and (run or lowered in ("a", "an"))):
+            if not run:
+                run_at = index
             run.append(lowered)
             continue
         if run:
             words = [word for word in run if word not in CONNECTORS] or run
             value = _run_value(run)
+            after = [word.lower() for word in tokens[index:index + 2]]
+            before = [word.lower() for word in tokens[max(0, run_at - 2):run_at]]
+            percent = after[:1] == ["percent"] or after == ["per", "cent"]
+            arithmetic = percent or (bool(after) and after[0] in CHECKED_AFTER) or (
+                after == ["out", "of"]) or before == ["out", "of"]
             # A small cardinal word is usually grammar: "two of them share a
             # birthday" is not an assertion about the number two. A digit is always
-            # read, so "2" and "99%" are checked; the words one to ten are not,
-            # which is a stated limit of this check rather than a silent exemption.
+            # read, so "2" and "99%" are checked; the words one to ten are read only
+            # when the sentence multiplies, divides or compares with them.
             single_weak = len(words) == 1 and (
                 words[0] in ("one", "a", "an")
                 or (value is not None and float(value).is_integer() and value <= 10))
-            if value is not None and not single_weak:
-                found.append({"text": " ".join(run), "number": _canonical(str(value))})
+            if value is not None and not (single_weak and not arithmetic):
+                entry = {"text": " ".join(run), "number": _canonical(str(value))}
+                if percent:
+                    entry["kind"] = "percent"
+                found.append(entry)
             run = []
     return found

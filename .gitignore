@@ -11,6 +11,7 @@ venv/
 .r2v/
 artifacts/
 media/
+voice/
 projects/
 
 # An act is versioned: collect_act.py writes acts/<slug>/{spec,text} plus a

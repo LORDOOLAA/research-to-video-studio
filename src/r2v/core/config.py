@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 from typing import Any, Mapping
 
+from .resources import resource
 from .errors import ConfigError
 from .util import deep_merge, dig, read_json
 
@@ -52,11 +53,13 @@ DEFAULTS: dict[str, Any] = {
         "silence_threshold_db": -45.0,
     },
     "engines": {
-        "allow": ["svg", "manim", "seecode", "anima", "anatomy", "factory", "teardown", "mock"],
+        # mock draws placeholders, and the owner excluded teardown and factory. A
+        # channel that wants one names it.
+        "allow": ["act", "svg", "manim", "seecode", "anima", "anatomy"],
         "deny": [],
         # A channel's taste, as weights. Higher wins ties; it never overrides a
         # capability refusal.
-        "preferences": {"svg": 1.0, "manim": 1.0, "seecode": 0.9, "anima": 0.9,
+        "preferences": {"act": 5.0, "svg": 1.0, "manim": 1.0, "seecode": 0.9, "anima": 0.9,
                         "anatomy": 0.8, "factory": 0.7, "teardown": 0.7},
         # Set true only in a channel that accepts a non-commercial engine's terms.
         "allow_noncommercial": False,
@@ -183,7 +186,7 @@ class Config:
         data["channel"] = name
 
         source = None
-        package_channel = Path(__file__).resolve().parents[3] / "channels" / name / "channel.json"
+        package_channel = resource("channels", name, "channel.json")
         project_channel = root / "channels" / name / "channel.json"
 
         def apply(path: Path, allow_execution: bool) -> None:

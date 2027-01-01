@@ -11,7 +11,7 @@ from pathlib import Path
 
 from ...core.media import (concat_audio, concat_clips, decode_pcm, measure_loudness,
                            mux_audio, pad_video_to, probe_video, write_wav)
-from .subtitles import write_srt
+from .subtitles import write_srt, split_cue
 
 
 def build_timeline(composed: list[dict], narration: dict, config) -> list[dict]:
@@ -100,9 +100,9 @@ def assemble(timeline: list[dict], narration: dict, script: dict, out_dir: str |
     by_id = {scene["id"]: scene for scene in script.get("scenes", [])}
     for entry in timeline:
         text = by_id.get(entry["scene_id"], {}).get("narration", "")
-        cues.append({"start_s": entry["start_s"] + 0.15,
-                     "end_s": entry["start_s"] + entry["duration_s"] - 0.1,
-                     "text": text})
+        spoken = float(segments[entry["scene_id"]].get("speech_s") or entry["duration_s"])
+        cues += split_cue(text, entry["start_s"] + 0.15,
+                          entry["start_s"] + min(entry["duration_s"], max(spoken, 0.6)) - 0.05)
     subtitles = write_srt(cues, out_dir / "subtitles.srt")
 
     info = probe_video(master)

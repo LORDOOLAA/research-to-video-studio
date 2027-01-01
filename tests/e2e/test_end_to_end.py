@@ -16,7 +16,15 @@ from pathlib import Path
 
 from tests.support import requires_ffmpeg
 
+from r2v import pipeline
 from r2v.cli import main
+from r2v.core.approvals import record
+from r2v.core.project import Project
+
+
+def approve(root: Path, gate: str) -> None:
+    project = Project.open(root)
+    record(project, pipeline.open_store(project), gate, "test")
 
 CLAIMS = {
     "paper_id": "test:paper",
@@ -35,10 +43,10 @@ ANALYSIS = {
     "limitations": ["small sample"],
     "reproductions": [{"id": "r1", "what": "count them", "status": "reproduced",
                        "artifact": "tests/e2e/test_end_to_end.py",
-                       "code": "tests/e2e/test_end_to_end.py",
+                       "code": "count.py",
                        "command": "python3 -m unittest tests.e2e.test_end_to_end",
                        "environment": "python 3.13, ffmpeg 6.1.1",
-                       "output": "the count asserted in the fixture",
+                       "output": "count.out",
                        "deterministic": True}],
 }
 SCRIPT = {
@@ -94,12 +102,18 @@ class EndToEndTests(unittest.TestCase):
                 "qa": {"composition": False},
             }))
 
+            (root / "count.py").write_text("print(42)\n")
+            (root / "count.out").write_text("42\n")
             for stage, payload in (("research", ANALYSIS), ("verify", CLAIMS),
                                    ("story", SCRIPT), ("storyboard", STORYBOARD)):
                 path = root / f"{stage}.json"
                 path.write_text(json.dumps(payload))
                 self.assertEqual(main(["--project", str(root), "stage", "submit",
                                        stage, str(path)]), 0)
+                if stage == "verify":
+                    approve(root, "claims")
+                if stage == "story":
+                    approve(root, "script")
 
             project = ["--project", str(root)]
             self.assertEqual(main(project + ["scenes", "build"]), 0)
@@ -118,6 +132,9 @@ class EndToEndTests(unittest.TestCase):
             self.assertEqual(len(timeline["clips"]), 3)
             self.assertTrue(Path(timeline["master"]).exists())
 
+            # Without a person's approval of the video there is no kit.
+            self.assertNotEqual(main(project + ["publish-prep"]), 0)
+            approve(root, "final")
             self.assertEqual(main(project + ["publish-prep"]), 0)
             publish = json.loads((root / "artifacts" / "publish.json").read_text())["data"]
             self.assertTrue(publish["dry_run"])

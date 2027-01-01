@@ -9,6 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from .errors import ArtifactError, SchemaError
+from .freshness import input_digests
 from .jsonschema_lite import validate as validate_json
 from .util import atomic_write_json, now_iso, read_json
 
@@ -51,6 +52,8 @@ class ArtifactStore:
             "name": name,
             "created_at": now_iso(),
             "producer": producer,
+            # What this was made from, so a later edit upstream can be seen.
+            "inputs": input_digests(self, name),
             "data": data,
         }
         path = self.path(name)

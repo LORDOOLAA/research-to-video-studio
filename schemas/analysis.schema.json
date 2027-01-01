@@ -106,6 +106,10 @@
             "type": "string",
             "description": "The file or snippet that was run."
           },
+          "code_sha256": {
+            "type": "string",
+            "description": "Set on submission: the hash of the code file that was found."
+          },
           "command": {
             "type": "string",
             "description": "The exact command, so it can be run again."
@@ -124,7 +128,7 @@
           },
           "output": {
             "type": "string",
-            "description": "What the run produced: the value, or its hash."
+            "description": "For status reproduced: the path of a non-empty file holding the result, next to the analysis or inside the project."
           }
         }
       }

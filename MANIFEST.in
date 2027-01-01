@@ -1,0 +1,3 @@
+recursive-include schemas *
+recursive-include channels *
+recursive-include tools *

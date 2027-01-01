@@ -34,10 +34,11 @@ def _load() -> None:
     if PROVIDERS:
         return
     from .command import CommandProvider
+    from .recorded import RecordedProvider
     from .silent import SilentProvider
     from .tone import ToneProvider
     PROVIDERS.update({"silent": SilentProvider, "tone": ToneProvider,
-                      "command": CommandProvider})
+                      "command": CommandProvider, "recorded": RecordedProvider})
 
 
 PROVIDERS: dict = {}

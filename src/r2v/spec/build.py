@@ -106,7 +106,13 @@ def evaluate(expression: str, names: dict):
                 return supplied(*args)
             raise SpecError(f"{expression!r} calls {name!r}, which is not allowed")
         if isinstance(node, ast.Attribute):
-            return walk(node.value)[node.attr] if isinstance(walk(node.value), dict) else getattr(walk(node.value), node.attr)
+            # Dotted access is for the spec's own tables (``palette.ink``, ``grid.x``)
+            # and nothing else. ``getattr`` here reached Python's internals.
+            value = walk(node.value)
+            if isinstance(value, dict) and not node.attr.startswith("_") and node.attr in value:
+                return value[node.attr]
+            raise SpecError(f"{expression!r} reads .{node.attr}, which is not a key of a "
+                            f"declared table")
         raise SpecError(f"{expression!r} uses {type(node).__name__}, which a spec may not")
 
     return walk(tree)

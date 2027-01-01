@@ -7,12 +7,20 @@ that knows its flags, so an adapter never builds a command line by hand.
 from __future__ import annotations
 
 import json
+import os
 import shutil
 from pathlib import Path
 
+from ..core.resources import resource
 from ..core.media import MediaError, run
 
-CAPTURE = Path(__file__).resolve().parents[3] / "tools" / "capture_frames.mjs"
+CAPTURE = resource("tools", "capture_frames.mjs")
+
+
+def capture_timeout(frames: int) -> int:
+    """Seconds to allow: generous per frame, but not an hour for a hung browser."""
+    named = os.environ.get("R2V_CAPTURE_TIMEOUT", "").strip()
+    return int(named) if named.isdigit() else 300 + frames * 3
 
 
 def capture_page(page: str | Path, out_dir: str | Path, frames: int, fps: int,
@@ -39,7 +47,7 @@ def capture_page(page: str | Path, out_dir: str | Path, frames: int, fps: int,
         cmd += ["--select", select]
     if chrome:
         cmd += ["--chrome", chrome]
-    proc = run(cmd, timeout=3600, check=False)
+    proc = run(cmd, timeout=capture_timeout(frames), check=False)
     lines = [line for line in (proc.stdout or "").strip().splitlines() if line.strip()]
     if proc.returncode != 0 or not lines:
         detail = (proc.stdout or "") + (proc.stderr or "")
