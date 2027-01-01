@@ -128,7 +128,7 @@
           },
           "output": {
             "type": "string",
-            "description": "What the run produced: the value, or its hash."
+            "description": "For status reproduced: the path of a non-empty file holding the result, next to the analysis or inside the project."
           }
         }
       }
