@@ -16,6 +16,7 @@ import sys
 from r2v import pipeline
 from r2v.core.project import Project
 from r2v.adapters.actscene import prepare_acts
+from r2v.modules.video.subtitles import split_cue
 from r2v.core.approvals import record, require_approval
 from r2v.core.config import DEFAULTS, Config
 from r2v.modules.discovery.pipeline import discover, normalise_title
@@ -287,6 +288,16 @@ class ActSceneTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(StageError):
                 prepare_acts(self._storyboard("../../etc/passwd"), Path(tmp), Path(tmp) / "out")
+
+
+class CaptionTests(unittest.TestCase):
+    def test_long_narration_becomes_short_cues_inside_the_scene(self):
+        text = "The first person can be born on any day. " * 6
+        cues = split_cue(text, 10.0, 30.0)
+        self.assertTrue(all(len(c["text"]) <= 84 for c in cues))
+        self.assertEqual(" ".join(c["text"] for c in cues), " ".join(text.split()))
+        self.assertAlmostEqual(cues[0]["start_s"], 10.0)
+        self.assertAlmostEqual(cues[-1]["end_s"], 30.0, places=2)
 
 
 if __name__ == "__main__":

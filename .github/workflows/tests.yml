@@ -60,3 +60,36 @@ jobs:
 
       - name: Run the suite
         run: python3 -m unittest discover -s tests -t . -v
+
+  # A checkout can pass while the installed package is missing its data files.
+  wheel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Build and install the wheel outside the checkout
+        run: |
+          python3 -m pip wheel . --no-deps -w "$RUNNER_TEMP/dist"
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install "$RUNNER_TEMP"/dist/*.whl
+      - name: Use it from an empty directory
+        run: |
+          demo="$GITHUB_WORKSPACE/examples/birthday-problem"
+          (cd "$demo" && python3 build_demo.py)
+          mkdir "$RUNNER_TEMP/empty" && cd "$RUNNER_TEMP/empty"
+          . "$RUNNER_TEMP/venv/bin/activate"
+          python -c "from r2v.core.resources import resource; import sys; sys.exit(not all(resource(*p).exists() for p in (('schemas',), ('channels',), ('tools','capture_frames.mjs'))))"
+          r2v doctor
+          r2v init episode
+          r2v --project episode stage submit research "$demo/analysis.json"
+          r2v --project episode stage submit verify "$demo/claims.json"
+          python "$demo/approve_demo.py" episode claims
+          r2v --project episode stage submit story "$demo/script.json"
+          r2v --project episode stage submit storyboard "$demo/storyboard.json"
+          python "$demo/approve_demo.py" episode script
+          r2v --project episode scenes build
+

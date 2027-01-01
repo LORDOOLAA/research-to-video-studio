@@ -99,6 +99,9 @@ def check_storyboard(storyboard: dict, script: dict, ledger: dict | None,
         seen.add(sid)
         duration = float(scene.get("duration_s", 0))
         total += duration
+        if scene.get("transition") not in (None, "", "cut"):
+            problems.append(f"{sid}: transition {scene['transition']!r} is not implemented; only "
+                            f"'cut' is, and anything else would be silently ignored")
         if duration < min_scene_s:
             problems.append(f"{sid}: {duration:.1f}s is shorter than the {min_scene_s:.0f}s floor")
         if duration > max_scene_s:

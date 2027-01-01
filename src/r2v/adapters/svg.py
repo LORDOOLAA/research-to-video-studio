@@ -30,6 +30,8 @@ from ..core.util import read_json
 from .base import (Capabilities, EnginePlan, ProbeResult, RenderContext, RenderResult,
                    scene_content, scene_duration, scene_kind)
 
+from .capture import capture_timeout
+
 CAPTURE = resource("tools", "capture_frames.mjs")
 
 KINDS = ("text_card", "statistical_chart", "diagram", "algorithm_flow",
@@ -116,7 +118,7 @@ class SvgAdapter:
                            "--frames", str(frames), "--fps", str(ctx.fps),
                            "--width", str(ctx.width), "--height", str(ctx.height),
                            "--alpha", "1", "--seek", "1", "--scale", "1",
-                           "--chrome", str(self.chrome)], timeout=1800)
+                           "--chrome", str(self.chrome)], timeout=capture_timeout(frames))
             report = json.loads(capture.stdout.strip().splitlines()[-1])
             if not report.get("ok") or report.get("frames", 0) != frames:
                 raise MediaError(
