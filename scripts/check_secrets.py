@@ -30,6 +30,15 @@ ALLOW = {
     "scripts/check_secrets.py",   # the patterns themselves
 }
 
+# One pattern is ignored under vendor/, and only there. Vendored third-party
+# projects are committed whole and are not ours to edit; their example files and
+# docs quote their authors' own home directories, which is what "absolute home
+# path" matches. Nothing else is exempt: every key, token and private-key pattern
+# still runs on vendor/, because a key pasted into a vendored file is exactly what
+# this scan exists to catch.
+IGNORED_UNDER_VENDOR = {"absolute home path"}
+VENDOR_PREFIX = "vendor/"
+
 SKIP_DIRS = {".git", "__pycache__", ".r2v", "media", "artifacts", "node_modules", ".venv"}
 SKIP_SUFFIXES = {".pyc", ".mp4", ".mov", ".wav", ".mp3", ".png", ".jpg", ".webp", ".gif", ".ogg"}
 
@@ -52,6 +61,8 @@ def scan(root: Path) -> list[tuple[str, int, str, str]]:
             continue
         for number, line in enumerate(text.splitlines(), start=1):
             for label, pattern in PATTERNS.items():
+                if label in IGNORED_UNDER_VENDOR and relative.startswith(VENDOR_PREFIX):
+                    continue
                 if pattern.search(line):
                     hits.append((relative, number, label, line.strip()[:120]))
     return hits
