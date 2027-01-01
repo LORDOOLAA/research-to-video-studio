@@ -73,6 +73,15 @@ def main() -> None:
              "source_locator": "chosen for this episode: the smallest n whose share chance "
                                "passes one half",
              "confidence": "high"},
+            {"id": "b.days", "statement": "The model uses 365 equally likely birthdays.",
+             "value": DAYS, "unit": "days", "provenance": "interpretation",
+             "source_locator": "stated modelling assumption; real birthdays are not uniform",
+             "confidence": "high"},
+            {"id": "b.formula", "statement": "The half-odds constant is the square root of 2 "
+                                             "times the natural logarithm of 2.",
+             "value": 2, "unit": "constant in the formula", "provenance": "established",
+             "source_locator": "standard birthday-bound approximation",
+             "confidence": "high"},
             {"id": "b.guess", "statement": "The number most people guess, before being told, is "
                                            "nearer 183 than 23.",
              "value": 183, "unit": "people", "provenance": "interpretation",
@@ -189,13 +198,14 @@ def main() -> None:
              "narration": "Two assumptions are doing quiet work here: that every day is equally "
                           "likely, and that birthdays are independent. Real rooms break both, "
                           "slightly, and the answer barely moves.",
-             "claim_ids": [], "visual_intent": "the assumptions, listed"},
+             "claim_ids": ["b.days"], "visual_intent": "the assumptions, listed"},
             {"id": "s06", "act": 3,
              "idea": "The pattern generalises to any pool of equally likely options",
              "narration": "The same arithmetic applies to any pool of equally likely options. "
                           "Half odds arrive at about one point one eight times the square root "
                           "of the pool. Thirty eight people clear a thousand possible values.",
-             "claim_ids": ["b.constant", "b.thousand", "b.pool"],
+             "claim_ids": ["b.constant", "b.thousand", "b.pool", "b.room", "b.days",
+                           "b.formula"],
              "visual_intent": "the general rule"},
         ],
     }
@@ -222,7 +232,7 @@ def main() -> None:
              "must_remain_visible": ["0.5073"],
              "content": {"title": "Count the opposite", "data_claim": "b.p23",
                          "lines": [
-                             {"expression": "P(none match) = (365/365)(364/365)...(365-n+1)/365)"},
+                             {"expression": "P(none match) = (365/365)(364/365)...((365-n+1)/365)"},
                              {"expression": "P(match) = 1 - P(none match)"},
                              {"expression": f"n = 23  ->  {p23:.4f}", "highlight": True,
                               "note": "the whole result, from one product"},
@@ -242,7 +252,7 @@ def main() -> None:
                                    {"from": "pairs", "to": "chance"},
                                    {"from": "pairs", "to": "expected"}]}},
             {"id": "s05", "script_scene_id": "s05", "duration_s": 12.0,
-             "visual_kind": "text_card", "claim_ids": [],
+             "visual_kind": "text_card", "claim_ids": ["b.days"],
              "must_remain_visible": [],
              "content": {"eyebrow": "assumptions",
                          "title": "What the answer assumes",
@@ -250,7 +260,7 @@ def main() -> None:
                                    "no twins, no leap day"],
                          "footnote": "real rooms break both; the answer moves by a day at most"}},
             {"id": "s06", "script_scene_id": "s06", "duration_s": 13.0,
-             "visual_kind": "text_card", "claim_ids": ["b.constant", "b.thousand"],
+             "visual_kind": "text_card", "claim_ids": ["b.constant", "b.thousand", "b.room", "b.days", "b.formula"],
              "must_remain_visible": ["38"],
              "content": {"eyebrow": "the general rule",
                          "title": "Half odds, any pool",

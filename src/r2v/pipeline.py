@@ -10,6 +10,7 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .core.resources import resource
 from .core.artifacts import ArtifactStore
 from .core.config import Config
 from .core.errors import StageError
@@ -83,7 +84,7 @@ COGNITIVE = {stage.name for stage in STAGES if stage.cognitive}
 
 
 def schemas_dir() -> Path:
-    return Path(__file__).resolve().parents[2] / "schemas"
+    return resource("schemas")
 
 
 def open_store(project: Project) -> ArtifactStore:
@@ -206,21 +207,21 @@ def cross_checks(stage_name: str, data: dict, store: ArtifactStore) -> list[str]
     elif stage_name == "verify":
         analysis = store.read("analysis") if store.exists("analysis") else None
         problems += verify_claims(data, analysis)
-    elif stage_name == "storyboard":
-        # The numbers in the picture and in the narration have to come from the
-        # ledger, checked here so a fabricated sentence cannot reach a render.
-        from .modules.research.claims import bind_script
-        script = store.read("script") if store.exists("script") else {"scenes": []}
-        ledger = store.read("claims") if store.exists("claims") else {"claims": []}
-        report = bind_script(script, data.get("scenes") or [], ledger)
-        problems += report["unbound"]
     elif stage_name == "story":
         ledger = store.read("claims") if store.exists("claims") else None
         problems += check_script(data, ledger)
     elif stage_name == "storyboard":
-        if store.exists("script"):
-            script = store.read("script")
-            ledger = store.read("claims") if store.exists("claims") else None
+        # One branch for both gates. There used to be two ``elif`` branches with the
+        # same condition, so the structural check below never ran.
+        from .modules.research.claims import bind_script
+        script = store.read("script") if store.exists("script") else None
+        ledger = store.read("claims") if store.exists("claims") else None
+        # The numbers in the picture and in the narration have to come from the
+        # ledger, checked here so a fabricated sentence cannot reach a render.
+        report = bind_script(script or {"scenes": []}, data.get("scenes") or [],
+                             ledger or {"claims": []})
+        problems += report["unbound"]
+        if script is not None:
             # Coverage and claim checks only. Duration policy belongs to the
             # channel configuration at storyboard-build time; a submission gate
             # that hard-codes a scene-length floor refuses legitimate short scenes.

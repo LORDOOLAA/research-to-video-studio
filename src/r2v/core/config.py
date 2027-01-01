@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 from typing import Any, Mapping
 
+from .resources import resource
 from .errors import ConfigError
 from .util import deep_merge, dig, read_json
 
@@ -183,7 +184,7 @@ class Config:
         data["channel"] = name
 
         source = None
-        package_channel = Path(__file__).resolve().parents[3] / "channels" / name / "channel.json"
+        package_channel = resource("channels", name, "channel.json")
         project_channel = root / "channels" / name / "channel.json"
 
         def apply(path: Path, allow_execution: bool) -> None:

@@ -16,11 +16,10 @@
         "eyebrow": "the birthday problem",
         "title": "23 people. Even odds.",
         "lines": [
-          "Most people guess nearer 183."
+          "Most people guess nearer 183.",
+          "The real answer is 23."
         ],
-        "footnote": "computed exactly, not estimated",
-        "figure": "pairs",
-        "count": 23
+        "footnote": "computed exactly, not estimated"
       }
     },
     {
@@ -184,7 +183,7 @@
         "data_claim": "b.p23",
         "lines": [
           {
-            "expression": "P(none match) = (365/365)(364/365)...(365-n+1)/365)"
+            "expression": "P(none match) = (365/365)(364/365)...((365-n+1)/365)"
           },
           {
             "expression": "P(match) = 1 - P(none match)"
@@ -260,7 +259,9 @@
       "script_scene_id": "s05",
       "duration_s": 12.0,
       "visual_kind": "text_card",
-      "claim_ids": [],
+      "claim_ids": [
+        "b.days"
+      ],
       "must_remain_visible": [],
       "content": {
         "eyebrow": "assumptions",
@@ -280,7 +281,10 @@
       "visual_kind": "text_card",
       "claim_ids": [
         "b.constant",
-        "b.thousand"
+        "b.thousand",
+        "b.room",
+        "b.days",
+        "b.formula"
       ],
       "must_remain_visible": [
         "38"

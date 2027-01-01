@@ -53,7 +53,9 @@
       "act": 3,
       "idea": "The result rests on assumptions worth naming",
       "narration": "Two assumptions are doing quiet work here: that every day is equally likely, and that birthdays are independent. Real rooms break both, slightly, and the answer barely moves.",
-      "claim_ids": [],
+      "claim_ids": [
+        "b.days"
+      ],
       "visual_intent": "the assumptions, listed"
     },
     {
@@ -64,7 +66,10 @@
       "claim_ids": [
         "b.constant",
         "b.thousand",
-        "b.pool"
+        "b.pool",
+        "b.room",
+        "b.days",
+        "b.formula"
       ],
       "visual_intent": "the general rule"
     }

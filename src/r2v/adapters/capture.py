@@ -10,9 +10,10 @@ import json
 import shutil
 from pathlib import Path
 
+from ..core.resources import resource
 from ..core.media import MediaError, run
 
-CAPTURE = Path(__file__).resolve().parents[3] / "tools" / "capture_frames.mjs"
+CAPTURE = resource("tools", "capture_frames.mjs")
 
 
 def capture_page(page: str | Path, out_dir: str | Path, frames: int, fps: int,

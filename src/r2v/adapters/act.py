@@ -35,6 +35,7 @@ import json
 from pathlib import Path
 
 from ..core.util import read_json
+from .svg import _js_json
 
 KINDS = ("circle", "line", "rect", "text", "polyline")
 
@@ -539,10 +540,31 @@ def _with_keys(obj: dict) -> dict:
     return obj
 
 
+# Strings other than the drawn text are written into markup attributes and CSS.
+# None of them has a reason to carry markup, so one that does is refused.
+_MARKUP = ("<", ">", '"')
+_FREE_TEXT_KEYS = {"text", "source"}
+
+
+def check_markup(value, path: str = "act", key: str = "") -> list[str]:
+    """Every attribute-bound string that could leave its attribute."""
+    if isinstance(value, dict):
+        return [p for k, v in value.items() for p in check_markup(v, f"{path}.{k}", k)]
+    if isinstance(value, list):
+        return [p for i, v in enumerate(value) for p in check_markup(v, f"{path}[{i}]", key)]
+    if isinstance(value, str) and key not in _FREE_TEXT_KEYS and any(c in value for c in _MARKUP):
+        return [f"{path} contains markup characters"]
+    return []
+
+
 def build_act_page(act: dict, identity: dict, width: int, height: int,
                    scale: float = 1.0, strict: bool = True,
                    clock: dict | None = None) -> tuple[str, dict]:
     """One self-contained page for the whole act. ``window.seek(t)`` renders any moment."""
+    problems = check_markup({"objects": act.get("objects") or [],
+                             "palette": act.get("palette") or {}, "identity": identity})
+    if problems:
+        raise ActError("the act carries markup where a value belongs:\n  " + "\n  ".join(problems))
     problems = check_provenance(act)
     if problems:
         raise ActError("the act's objects do not match their sources:\n  " + "\n  ".join(problems))
@@ -679,11 +701,11 @@ def build_act_page(act: dict, identity: dict, width: int, height: int,
                 f'font-weight="{obj.get("weight", "400")}" opacity="0">'
                 f'{_escape(str(declared))}</text>')
 
-    schedule = json.dumps([_with_keys({key: value for key, value in obj.items() if key != "source"})
+    schedule = _js_json([_with_keys({key: value for key, value in obj.items() if key != "source"})
                            for obj in objects])
-    camera = json.dumps(act.get("camera") or [])
-    scenes = json.dumps(act.get("scenes") or [])
-    ramps_clamped = json.dumps(act.get("ramp_clamped") or [])
+    camera = _js_json(act.get("camera") or [])
+    scenes = _js_json(act.get("scenes") or [])
+    ramps_clamped = _js_json(act.get("ramp_clamped") or [])
     page = f"""<!doctype html>
 <html><head><meta charset="utf-8"><title>act</title>
 <style>

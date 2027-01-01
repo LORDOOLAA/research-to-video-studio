@@ -245,7 +245,9 @@ def number_binding(scenes: list[dict], ledger: dict, storyboard: list[dict] | No
     on_screen = {}
     declared: dict[str, set[str]] = {}
     for scene in storyboard or []:
-        content = (scene.get("visual") or {}).get("content") or {}
+        # A storyboard scene keeps ``content`` at the top level; a built scene keeps
+        # it under ``visual``. Reading only one of them made the submit gate blind.
+        content = (scene.get("visual") or {}).get("content") or scene.get("content") or {}
         # A chart plots a computed series: its sixty numbers are one computation,
         # not sixty assertions. The picture declares which claim produced them, and
         # that claim has to be one the scene actually cites.
