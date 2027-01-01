@@ -67,6 +67,8 @@ class SvgAdapter:
         return ProbeResult.usable(version=version, reason=f"capture via {self.chrome}")
 
     def plan(self, scene: dict, identity: dict) -> EnginePlan:
+        if "act_spec" in scene_content(scene):
+            return EnginePlan.refuse("the scene is an act, which only the act engine draws")
         kind = scene_kind(scene)
         if kind not in KINDS:
             return EnginePlan.refuse(f"kind {kind!r} is not one this engine draws")

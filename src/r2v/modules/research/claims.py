@@ -335,6 +335,8 @@ def number_binding(scenes: list[dict], ledger: dict, storyboard: list[dict] | No
 LAYOUT_KEYS = {"x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r", "width", "height",
                "w", "h", "size", "px", "opacity", "scale", "rotation", "stroke",
                "stroke_width", "font_size", "order", "index", "highlight_index", "id",
+               "act_spec", "act_narration", "act_file", "act_sha256", "act_spec_sha256",
+               "act_narration_sha256",
                "duration_s"}
 
 

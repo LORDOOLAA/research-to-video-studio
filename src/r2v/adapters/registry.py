@@ -24,8 +24,8 @@ def register(factory: Callable[[object], EngineAdapter]) -> None:
 def _load_builtins() -> None:
     if _FACTORIES:
         return
-    from . import (anima, anatomy, factory, manim, mock, seecode, svg, teardown)  # noqa: F401
-    for module in (mock, svg, manim, seecode, anima, anatomy, factory, teardown):
+    from . import (actscene, anima, anatomy, factory, manim, mock, seecode, svg, teardown)  # noqa: F401
+    for module in (actscene, mock, svg, manim, seecode, anima, anatomy, factory, teardown):
         register(module.build)
 
 

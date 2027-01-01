@@ -10,10 +10,12 @@ from r2v.core.artifacts import ArtifactStore
 from r2v.core.config import DEFAULTS
 import json
 import os
+import shutil
 import subprocess
 import sys
 from r2v import pipeline
 from r2v.core.project import Project
+from r2v.adapters.actscene import prepare_acts
 from r2v.core.approvals import record, require_approval
 from r2v.core.config import DEFAULTS, Config
 from r2v.modules.discovery.pipeline import discover, normalise_title
@@ -264,6 +266,27 @@ class ApprovalTests(unittest.TestCase):
                                   env={**os.environ, "PYTHONPATH": "src"})
             self.assertNotEqual(done.returncode, 0)
             self.assertIn("terminal", done.stdout + done.stderr)
+
+
+class ActSceneTests(unittest.TestCase):
+    def _storyboard(self, spec):
+        return {"scenes": [{"id": "s01", "duration_s": 1, "visual_kind": "diagram", "content": {
+            "act_spec": spec, "act_narration": "n.json"}}]}
+
+    def test_a_declared_act_is_expanded_timed_and_its_text_collected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            shutil.copy("specs/learning-world.spec.json", root / "a.json")
+            shutil.copy("examples/learning-world/narration-timed.json", root / "n.json")
+            entry = prepare_acts(self._storyboard("a.json"), root, root / "out")["scenes"][0]
+            self.assertAlmostEqual(entry["duration_s"], 19.833, places=2)
+            self.assertTrue(entry["content"]["act_text"])
+            self.assertTrue(Path(entry["content"]["act_file"]).is_file())
+
+    def test_an_act_outside_the_project_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(StageError):
+                prepare_acts(self._storyboard("../../etc/passwd"), Path(tmp), Path(tmp) / "out")
 
 
 if __name__ == "__main__":

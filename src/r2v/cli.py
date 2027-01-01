@@ -12,7 +12,9 @@ import sys
 from pathlib import Path
 
 from . import __version__, pipeline
+from .adapters.actscene import prepare_acts
 from .adapters.registry import build_registry
+from .modules.research.claims import bind_script
 from .core import approvals
 from .core.approvals import require_approval
 from .core.freshness import digest, require_fresh
@@ -304,11 +306,18 @@ def cmd_scenes(args) -> int:
     require_approval(project, store, "script")
     storyboard = store.read("storyboard")
     script = store.read("script")
+    storyboard = prepare_acts(storyboard, project.root, project.media_dir / "acts")
     registry = build_registry(config)
     selector = Selector(registry, config)
     scenes = build_scenes(storyboard, script, config.identity, selector, config,
                           episode=project.meta.get("title", ""))
     problems = check_scenes(scenes, storyboard, config)
+    # What an act shows is only known once it is expanded, so it is checked here.
+    if any("act_spec" in (e.get("content") or {}) for e in storyboard["scenes"]):
+        ledger = store.read("claims") if store.exists("claims") else {"claims": []}
+        unbound = bind_script(script, storyboard["scenes"], ledger)["unbound"]
+        if unbound:
+            raise StageError("an act shows numbers no claim carries:\n  " + "\n  ".join(unbound))
     store.write("scenes", scenes, producer="stage:scenes")
     project.mark("scenes", "done" if not problems else "blocked",
                  f"{len(scenes['scenes'])} scenes")

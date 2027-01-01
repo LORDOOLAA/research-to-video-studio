@@ -55,11 +55,11 @@ DEFAULTS: dict[str, Any] = {
     "engines": {
         # mock draws placeholders, and the owner excluded teardown and factory. A
         # channel that wants one names it.
-        "allow": ["svg", "manim", "seecode", "anima", "anatomy"],
+        "allow": ["act", "svg", "manim", "seecode", "anima", "anatomy"],
         "deny": [],
         # A channel's taste, as weights. Higher wins ties; it never overrides a
         # capability refusal.
-        "preferences": {"svg": 1.0, "manim": 1.0, "seecode": 0.9, "anima": 0.9,
+        "preferences": {"act": 5.0, "svg": 1.0, "manim": 1.0, "seecode": 0.9, "anima": 0.9,
                         "anatomy": 0.8, "factory": 0.7, "teardown": 0.7},
         # Set true only in a channel that accepts a non-commercial engine's terms.
         "allow_noncommercial": False,
