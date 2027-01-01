@@ -51,7 +51,7 @@ unflattering: four of the visual rules are still only checked on data.
 
 ```
 discover → evaluate → place → research → verify → story → script → storyboard
-        → scenes → render → narrate → assemble → qa → publish-prep
+        → scenes → narrate → render → assemble → qa → publish-prep
 ```
 
 Each stage writes one validated JSON artifact. Cognitive stages (reading a paper,

@@ -13,6 +13,7 @@ from pathlib import Path
 
 from . import __version__, pipeline
 from .adapters.registry import build_registry
+from .core.freshness import digest, require_fresh
 from .core.artifacts import ArtifactStore
 from .core.config import Config
 from .core.errors import R2VError, StageError
@@ -297,6 +298,7 @@ def cmd_storyboard(args) -> int:
 def cmd_scenes(args) -> int:
     from .modules.direction import Selector, build_scenes, check_scenes
     config, project, store = _ctx(args)
+    require_fresh(store, "storyboard")
     storyboard = store.read("storyboard")
     script = store.read("script")
     registry = build_registry(config)
@@ -319,7 +321,11 @@ def cmd_render(args) -> int:
     from .adapters.base import RenderContext
     from .modules.video.composite import composite
     config, project, store = _ctx(args)
+    require_fresh(store, "scenes", "narration")
     scenes = store.read("scenes")
+    # What this render is made from, before narration timing is folded in below.
+    sources = {"scenes": digest(scenes),
+               "narration": digest(store.read("narration")) if store.exists("narration") else None}
     registry = build_registry(config)
     # --only renders a subset, which is what a long episode needs when one scene
     # is being fixed: re-rendering twenty minutes to change one card is waste.
@@ -381,7 +387,7 @@ def cmd_render(args) -> int:
                         "facts": result.facts, "log": result.log})
 
     composed = composite(results, project.media_path("composite"), config) if results else []
-    record = {"scenes": results, "composed": composed, "failures": failures}
+    record = {"scenes": results, "composed": composed, "failures": failures, "sources": sources}
     previous_path = project.media_dir / "render" / "results.json"
     if getattr(args, "only", None) and previous_path.exists():
         # Merge a partial render into the previous record instead of dropping the
@@ -396,9 +402,15 @@ def cmd_render(args) -> int:
         order = [scene["id"] for scene in store.read("scenes")["scenes"]]
         record = {"scenes": [kept_scenes[i] for i in order if i in kept_scenes],
                   "composed": [kept_composed[i] for i in order if i in kept_composed],
-                  "failures": failures}
+                  "failures": failures, "sources": sources}
+        # Re-rendering one scene does not freshen the others.
+        if previous.get("sources") != sources:
+            record["scenes"] = [e for e in record["scenes"] if e["scene_id"] in {r["scene_id"] for r in results}]
+            record["composed"] = [e for e in record["composed"] if e["scene_id"] in {c["scene_id"] for c in composed}]
     atomic_write_json(previous_path, record)
-    project.mark("render", "done" if not failures else "partial",
+    missing = [scene["id"] for scene in store.read("scenes")["scenes"]
+               if scene["id"] not in {entry["scene_id"] for entry in record["composed"]}]
+    project.mark("render", "done" if not failures and not missing else "partial",
                  f"{len(results)} rendered, {len(failures)} failed")
     for entry in composed:
         check = entry.get("background_check", {})
@@ -431,9 +443,17 @@ def cmd_narrate(args) -> int:
 def cmd_assemble(args) -> int:
     from .modules.video.assemble import assemble, build_timeline
     config, project, store = _ctx(args)
+    require_fresh(store, "scenes", "narration")
     narration = store.read("narration")
     script = store.read("script")
     record = read_json(project.media_dir / "render" / "results.json")
+    now = {"scenes": digest(store.read("scenes")), "narration": digest(narration)}
+    if record.get("sources") != now:
+        raise StageError("the scenes or the narration changed after the render: run `r2v render` again")
+    missing = [scene["id"] for scene in store.read("scenes")["scenes"]
+               if scene["id"] not in {entry["scene_id"] for entry in record["composed"]}]
+    if missing:
+        raise StageError(f"these scenes are not rendered: {', '.join(missing)}")
     if record.get("failures"):
         raise StageError(
             "the render stage reported failures; fix them before assembling:\n  "
@@ -466,6 +486,7 @@ def cmd_assemble(args) -> int:
 def cmd_qa(args) -> int:
     from .modules.qa import run_checks
     config, project, store = _ctx(args)
+    require_fresh(store, "timeline")
     record = read_json(project.media_dir / "render" / "results.json")
     assemble_record = read_json(project.media_dir / "master" / "assemble.json")
     timeline = store.read("timeline")
@@ -503,6 +524,7 @@ def cmd_qa(args) -> int:
 def cmd_publish(args) -> int:
     from .modules.publish import build_kit
     config, project, store = _ctx(args)
+    require_fresh(store, "qa-report")
     report = store.read("qa-report")
     if report["verdict"] == "fail":
         raise StageError("QA failed; refusing to prepare a publishing kit for an episode "

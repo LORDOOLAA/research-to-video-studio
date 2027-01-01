@@ -12,6 +12,7 @@ import secrets
 from pathlib import Path
 
 from .errors import ArtifactError
+from .freshness import dependants
 from .util import atomic_write_json, now_iso, read_json
 
 PROJECT_FILE = "project.json"
@@ -100,6 +101,14 @@ class Project:
         }
         if status == "done" and stage not in self.meta["completed_stages"]:
             self.meta["completed_stages"].append(stage)
+        # Anything built from this stage was built from what it held before.
+        for name in dependants(stage):
+            record = self.meta["stage_status"].get(name)
+            if record:
+                record["status"] = "stale"
+                record["detail"] = f"{stage} ran again"
+                if name in self.meta["completed_stages"]:
+                    self.meta["completed_stages"].remove(name)
         self.save()
 
     def stage_state(self, stage: str) -> str:

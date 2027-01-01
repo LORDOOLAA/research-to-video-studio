@@ -11,6 +11,7 @@ from r2v.core.config import DEFAULTS
 import json
 from r2v import pipeline
 from r2v.core.project import Project
+from r2v.core.freshness import require_fresh
 from r2v.core.errors import StageError
 from r2v.modules.research.claims import number_binding
 from r2v.pipeline import cross_checks, schemas_dir
@@ -156,6 +157,34 @@ class ReproductionEvidenceTests(unittest.TestCase):
 
     def test_a_real_file_is_hashed(self):
         self.assertEqual(len(self._submit("run.py")["code_sha256"]), 64)
+
+
+class T2StalenessTests(unittest.TestCase):
+    def test_redoing_an_earlier_stage_reopens_later_ones(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Project.init(Path(tmp) / "p", title="t")
+            for stage in ("story", "storyboard", "scenes", "render", "assemble", "qa"):
+                project.mark(stage, "done")
+            project.mark("story", "done", "resubmitted")
+            for stage in ("storyboard", "scenes", "render", "assemble", "qa"):
+                self.assertNotEqual(project.stage_state(stage), "done", stage)
+
+
+class FreshnessTests(unittest.TestCase):
+    def test_a_hand_edit_upstream_is_seen_down_the_chain(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = pipeline.open_store(Project.init(Path(tmp) / "p", title="t"))
+            claims = {"paper_id": "p", "claims": [{"id": "c1", "statement": "s", "value": 1,
+                      "provenance": "established", "source_locator": "x"}]}
+            script = {"title": "t", "thesis": "h", "scenes": [
+                {"id": "s01", "act": 1, "idea": "i", "narration": "words", "claim_ids": ["c1"]}]}
+            store.write("claims", claims)
+            store.write("script", script)
+            require_fresh(store, "script")
+            claims["claims"][0]["value"] = 2
+            store.write("claims", claims)
+            with self.assertRaises(StageError):
+                require_fresh(store, "script")
 
 
 if __name__ == "__main__":
