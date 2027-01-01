@@ -1,8 +1,8 @@
-"""OpenAlex: broad coverage, open metadata, and a "polite pool" that asks for an address.
+"""OpenAlex: broad coverage and open metadata.
 
-The polite pool is not a paywall and not a bypass: OpenAlex simply asks API users
-to identify themselves. ``R2V_OPENALEX_MAILTO`` is that address, and the source
-works without it at a lower priority.
+Since February 2026 OpenAlex asks for a free API key; without one only a small daily
+allowance is served. Set ``OPENALEX_API_KEY`` (from openalex.org/settings/api). The key
+is never stored, and discovery continues with the other sources if this one refuses.
 """
 from __future__ import annotations
 
@@ -18,6 +18,9 @@ def search(query: str, limit: int = 10, fetch: Fetcher = fetch_json) -> list[dic
     url = f"{BASE}?search={quote(query)}&per-page={max(1, min(limit, 50))}"
     if mailto:
         url += f"&mailto={quote(mailto)}"
+    key = os.environ.get("R2V_OPENALEX_API_KEY") or os.environ.get("OPENALEX_API_KEY")
+    if key:
+        url += f"&api_key={quote(key)}"
     data = fetch(url)
     out = []
     for work in data.get("results", []):

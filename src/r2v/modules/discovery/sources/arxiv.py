@@ -21,7 +21,9 @@ def search(query: str, limit: int = 10, fetch: Fetcher = fetch_bytes) -> list[di
     root = ET.fromstring(fetch(url))
     out = []
     for entry in root.findall("a:entry", ATOM):
-        arxiv_id = entry.findtext("a:id", "", ATOM).rsplit("/", 1)[-1]
+        url_id = entry.findtext("a:id", "", ATOM)
+        # Old identifiers carry their archive: hep-th/9901001, not 9901001.
+        arxiv_id = url_id.split("/abs/", 1)[-1] if "/abs/" in url_id else url_id.rsplit("/", 1)[-1]
         out.append({
             "id": f"arxiv:{arxiv_id}",
             "title": re.sub(r"\s+", " ", entry.findtext("a:title", "", ATOM)).strip(),

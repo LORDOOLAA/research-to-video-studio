@@ -118,14 +118,19 @@ def prepare(project: Project, store: ArtifactStore, stage_name: str, config: Con
     for name in stage.needs:
         if store.exists(name):
             inputs[name] = store.read(name)
-    prompt = _prompt(stage, inputs, config, store)
+    prompt = _prompt(stage, inputs, config, store, out_dir)
     provider = _provider(config)
     result = provider.complete(prompt, store.schema(stage.artifact), out_dir)
     return {"stage": stage_name, "artifact": stage.artifact, "inputs": list(inputs),
             **result}
 
 
-def _prompt(stage: StageSpec, inputs: dict, config: Config, store: ArtifactStore) -> str:
+# Above this many characters an input goes in its own file, whole.
+INLINE_LIMIT = 12_000
+
+
+def _prompt(stage: StageSpec, inputs: dict, config: Config, store: ArtifactStore,
+            out_dir: Path) -> str:
     identity = config.identity
     lines = [
         f"# Stage: {stage.name}",
@@ -161,9 +166,14 @@ def _prompt(stage: StageSpec, inputs: dict, config: Config, store: ArtifactStore
         lines.append("_No upstream artifacts; this stage starts from the request._")
     for name, data in inputs.items():
         lines.append(f"### {name}")
-        lines.append("```json")
-        lines.append(json.dumps(data, indent=2)[:12000])
-        lines.append("```")
+        text = json.dumps(data, indent=2, ensure_ascii=False)
+        if len(text) <= INLINE_LIMIT:
+            lines += ["```json", text, "```"]
+        else:
+            whole = Path(out_dir) / f"input-{name}.json"
+            whole.write_text(text, encoding="utf-8")
+            lines.append(f"Too long to include here ({len(text)} characters). Read the whole of "
+                         f"`{whole}` before writing anything.")
         lines.append("")
     return "\n".join(lines)
 

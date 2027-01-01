@@ -53,7 +53,9 @@ DEFAULTS: dict[str, Any] = {
         "silence_threshold_db": -45.0,
     },
     "engines": {
-        "allow": ["svg", "manim", "seecode", "anima", "anatomy", "factory", "teardown", "mock"],
+        # mock draws placeholders, and the owner excluded teardown and factory. A
+        # channel that wants one names it.
+        "allow": ["svg", "manim", "seecode", "anima", "anatomy"],
         "deny": [],
         # A channel's taste, as weights. Higher wins ties; it never overrides a
         # capability refusal.

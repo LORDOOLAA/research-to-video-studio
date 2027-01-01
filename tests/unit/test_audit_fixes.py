@@ -11,6 +11,8 @@ from r2v.core.config import DEFAULTS
 import json
 from r2v import pipeline
 from r2v.core.project import Project
+from r2v.core.config import DEFAULTS, Config
+from r2v.modules.discovery.pipeline import discover, normalise_title
 from r2v.core.freshness import require_fresh
 from r2v.core.errors import StageError
 from r2v.modules.research.claims import number_binding
@@ -185,6 +187,51 @@ class FreshnessTests(unittest.TestCase):
             store.write("claims", claims)
             with self.assertRaises(StageError):
                 require_fresh(store, "script")
+
+
+class T3DefaultsTests(unittest.TestCase):
+    def test_placeholder_and_excluded_engines_are_not_allowed_by_default(self):
+        allow = DEFAULTS["engines"]["allow"]
+        for engine in ("mock", "teardown", "factory"):
+            self.assertNotIn(engine, allow)
+
+    def test_manim_claims_only_what_it_draws(self):
+        from r2v.adapters.manim import build
+        self.assertEqual(tuple(build(None).capabilities.kinds), ("math_derivation",))
+
+
+class T4DiscoveryTests(unittest.TestCase):
+    def test_non_latin_titles_stay_distinct(self):
+        a, b = normalise_title("Теория вероятностей"), normalise_title("概率论研究")
+        self.assertTrue(a and b and a != b)
+
+    def test_old_style_arxiv_ids_keep_their_archive(self):
+        from r2v.modules.discovery.sources.arxiv import search
+        feed = (b'<feed xmlns="http://www.w3.org/2005/Atom"><entry>'
+                b'<id>http://arxiv.org/abs/hep-th/9901001v1</id><title>T</title>'
+                b'<summary>s</summary><published>1999-01-01T00:00:00Z</published></entry></feed>')
+        self.assertIn("hep-th/9901001", search("q", fetch=lambda *a, **k: feed)[0]["id"])
+
+
+class DiscoveryOrderTests(unittest.TestCase):
+    def test_source_relevance_order_is_kept(self):
+        data = {"results": [{"title": "Zeta", "id": "1"}, {"title": "Alpha", "id": "2"}]}
+        found = discover("q", sources=["openalex"], fetch_json_fn=lambda *a, **k: data,
+                         sleep=lambda s: None)
+        self.assertEqual([c["title"] for c in found["candidates"]], ["Zeta", "Alpha"])
+
+
+class PromptInputTests(unittest.TestCase):
+    def test_a_long_input_is_written_whole_not_cut(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Project.init(Path(tmp) / "p", title="t")
+            store = pipeline.open_store(project)
+            data = {"paper_id": "p", "summary": "x" * 20000 + "THE-END", "limitations": ["l"],
+                    "sections": [{"heading": "h", "summary": "s"}]}
+            store.write("analysis", data)
+            pipeline.prepare(project, store, "verify", Config.load(root=project.root))
+            whole = project.stage_dir("verify") / "input-analysis.json"
+            self.assertIn("THE-END", whole.read_text())
 
 
 if __name__ == "__main__":

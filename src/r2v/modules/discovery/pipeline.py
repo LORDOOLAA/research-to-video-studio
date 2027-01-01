@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import re
 import sys
+import unicodedata
 from typing import Callable
 
 from .http import RateLimiter, fetch_bytes, fetch_json
@@ -25,7 +26,10 @@ RATE_LIMITS = {"arxiv": 3.0, "openalex": 1.0, "crossref": 1.0}
 
 
 def normalise_title(title: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "", (title or "").lower())[:90]
+    """Letters and digits of any script, so that two Chinese titles stay two titles."""
+    text = unicodedata.normalize("NFKC", title or "").casefold()
+    return "".join(char for char in text
+                   if char.isalnum() or unicodedata.category(char).startswith("M"))[:90]
 
 
 def discover(
@@ -58,17 +62,22 @@ def discover(
             limiter.wait(source)
             fetch = fetch_json_fn if source in ("openalex", "crossref") else fetch_bytes_fn
             try:
-                hits.extend(SOURCES[source](one_query, limit, fetch))
+                for rank, hit in enumerate(SOURCES[source](one_query, limit, fetch)):
+                    hit["_rank"] = (queries.index(one_query), rank, sources.index(source))
+                    hits.append(hit)
             except Exception as exc:  # noqa: BLE001 - a dead source must not end the run
-                failures.append({"source": source, "query": one_query,
-                                 "error": f"{type(exc).__name__}: {exc}"})
-                log(f"[{source}] {one_query!r} failed: {type(exc).__name__}: {exc}")
+                # A failed request can quote its URL, key and all.
+                error = re.sub(r"api_key=[^&\s'\"]+", "api_key=***", f"{type(exc).__name__}: {exc}")
+                failures.append({"source": source, "query": one_query, "error": error})
+                log(f"[{source}] {one_query!r} failed: {error}")
 
     merged: dict[str, dict] = {}
-    for hit in hits:
+    # Each source's best hits first, in turn. Never by citations.
+    for hit in sorted(hits, key=lambda h: h["_rank"]):
+        hit.pop("_rank")
         if not hit.get("title"):
             continue
-        keys = [normalise_title(hit["title"])]
+        keys = [normalise_title(hit["title"]) or f"raw:{hit['title']}"]
         if hit.get("doi"):
             keys.append(f"doi:{hit['doi'].lower()}")
         existing = next((merged[k] for k in keys if k in merged), None)
@@ -83,8 +92,7 @@ def discover(
         for key in keys:
             merged[key] = record
 
-    unique = {id(record): record for record in merged.values()}
-    candidates = sorted(unique.values(), key=lambda c: (normalise_title(c["title"])))
+    candidates = list({id(record): record for record in merged.values()}.values())
     return {
         "query": query,
         "mode": mode,
