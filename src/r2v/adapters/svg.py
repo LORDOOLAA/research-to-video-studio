@@ -551,6 +551,14 @@ def _chart(canvas, content, identity, margin, top, width, height, body_font, mon
         canvas.add(_text(plot_left - 14, y + small * 0.35, f"{value:.2f}", small, dim, mono_font,
                          anchor="end"), label=f"axis {value:.2f}", at=0.01)
 
+    # The sweep is paced by how much each bar draws. Paced by count, the first dozen
+    # near-zero bars of a rising curve leave the frame still for a second.
+    weights = [abs(value) + maximum * 0.05 for value in values]
+    reveal, drawn = [], 0.0
+    for weight in weights:
+        reveal.append(0.03 + 0.69 * drawn / sum(weights))
+        drawn += weight
+
     highlight = content.get("highlight_index")
     # Labels are thinned to at most ten, and the highlighted bar keeps its value.
     label_every = int(content.get("label_every") or max(1, round(len(values) / 10)))
@@ -558,7 +566,7 @@ def _chart(canvas, content, identity, margin, top, width, height, body_font, mon
         x = plot_left + slot * index + (slot - bar_w) / 2
         bar_h = (plot_bottom - plot_top) * (value / maximum)
         color = accent if (highlight is None or index == highlight) else dim
-        when = _spread(index, len(values), 0.04, 0.6)
+        when = reveal[index]
         canvas.add(f'<rect __ID__ __STYLE__ x="{x:.1f}" y="{plot_bottom - bar_h:.1f}" width="{bar_w:.1f}" '
                    f'height="{max(1.0, bar_h):.1f}" fill="{color}" '
                    f'style="transform-box:fill-box;transform-origin:bottom"/>',
