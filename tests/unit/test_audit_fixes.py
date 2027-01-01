@@ -326,3 +326,29 @@ class BackgroundColourTest(unittest.TestCase):
     def test_the_intended_colour_still_passes(self):
         from r2v.modules.video.background import sample_background
         self.assertTrue(sample_background(self._clip("F4F1EA"), "#F4F1EA")["pass"])
+
+
+class RecordedVoiceTest(unittest.TestCase):
+    SCRIPT = {"scenes": [{"id": "s01", "narration": "First words."}]}
+
+    def setUp(self):
+        from r2v.modules.audio import build_provider
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.folder = Path(self.temp.name) / "voice"
+        self.provider = build_provider("recorded", Config(json.loads(json.dumps(DEFAULTS))))
+
+    def test_missing_audio_is_listed_and_the_text_is_written(self):
+        with self.assertRaisesRegex(StageError, "s01: no audio yet"):
+            self.provider.prepare(self.SCRIPT, self.folder)
+        self.assertEqual((self.folder / "s01.txt").read_text(), "First words.\n")
+
+    def test_an_old_take_is_not_used_for_new_words(self):
+        self.folder.mkdir()
+        take = self.folder / "s01.wav"
+        take.write_bytes(b"x")
+        os.utime(take, (1_000_000, 1_000_000))
+        self.provider.prepare(self.SCRIPT, self.folder)
+        changed = {"scenes": [{"id": "s01", "narration": "Other words."}]}
+        with self.assertRaisesRegex(StageError, "older than the text"):
+            self.provider.prepare(changed, self.folder)

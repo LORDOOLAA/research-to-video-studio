@@ -446,6 +446,8 @@ def cmd_narrate(args) -> int:
     available, reason = provider.probe()
     if not available:
         raise StageError(f"voice provider {provider_id!r} is unavailable: {reason}")
+    if hasattr(provider, "prepare"):
+        provider.prepare(script, project.root / "voice")
     narration = narrate(script, project.media_path("narration"), provider, config,
                         voice=args.voice or "", speed=float(config.get("audio.speed", 1.0)))
     store.write("narration", narration, producer="stage:narrate")

@@ -215,14 +215,15 @@ class _Canvas:
 
     def add(self, markup: str, label: str = "", start: float = 0.0,
             grow: bool = False, origin: str | None = None,
-            at: float | None = None, until: float | None = None) -> None:
+            at: float | None = None, until: float | None = None,
+            fade: float | None = None) -> None:
         element_id = f"e{len(self.elements)}"
         style = f'opacity="0"'
         if grow and origin:
             style += f' style="transform-box:fill-box;transform-origin:{origin}"'
         self.parts.append(markup.replace("__ID__", f'id="{element_id}"').replace("__STYLE__", style))
         self.elements.append({"id": element_id, "label": label, "in": round(start, 3),
-                              "grow": grow, "at": at, "until": until})
+                              "grow": grow, "at": at, "until": until, "fade": fade})
 
 
 def _text(x: float, y: float, body: str, size: int, fill: str, font: str,
@@ -424,7 +425,8 @@ def _pairs_card(canvas, content, identity, width, height, font, ink, dim, accent
             canvas.add(f'<line __ID__ __STYLE__ x1="{points[other][0]:.1f}" '
                        f'y1="{points[other][1]:.1f}" x2="{x:.1f}" y2="{y:.1f}" '
                        f'stroke="{accent}" stroke-width="2" stroke-opacity="0.35"/>',
-                       label="", at=0.04 + 0.6 * (index * (index - 1) / 2 + other) / pairs)
+                       label="", at=0.04 + 0.6 * (index * (index - 1) / 2 + other) / pairs,
+                       fade=1.6)
         canvas.add(f'<circle __ID__ __STYLE__ cx="{x:.1f}" cy="{y:.1f}" r="{max(6, round(height * 0.008))}" fill="{ink}"/>',
                    label=f"person {index + 1}", at=0.04 + 0.6 * (index * (index + 1) / 2) / pairs)
 
@@ -447,6 +449,20 @@ def _spread(index: int, count: int, first: float = 0.06, last: float = 0.72) -> 
     still arriving after it.
     """
     return first + (last - first) * index / max(1, count - 1)
+
+
+def _by_height(values: list[float], first: float, last: float) -> list[float]:
+    """Reveal times spaced by how much each bar draws.
+
+    Spaced by count, the near-zero start of a rising curve leaves the frame still.
+    """
+    peak = max(map(abs, values), default=0.0) or 1.0
+    weights = [abs(value) + peak * 0.05 for value in values]
+    times, drawn = [], 0.0
+    for weight in weights:
+        times.append(first + (last - first) * drawn / sum(weights))
+        drawn += weight
+    return times
 
 
 def _text_card(canvas, content, identity, margin, top, width, height, font, ink, dim, accent, next_time):
@@ -553,11 +569,7 @@ def _chart(canvas, content, identity, margin, top, width, height, body_font, mon
 
     # The sweep is paced by how much each bar draws. Paced by count, the first dozen
     # near-zero bars of a rising curve leave the frame still for a second.
-    weights = [abs(value) + maximum * 0.05 for value in values]
-    reveal, drawn = [], 0.0
-    for weight in weights:
-        reveal.append(0.03 + 0.69 * drawn / sum(weights))
-        drawn += weight
+    reveal = _by_height(values, 0.03, 0.72)
 
     highlight = content.get("highlight_index")
     # Labels are thinned to at most ten, and the highlighted bar keeps its value.
@@ -679,11 +691,12 @@ def _derivation(canvas, content, identity, margin, top, width, height, mono_font
     maximum = max(values) or 1.0
     slot = (right - left) / len(values)
     labels = [str(x) for x in series.get("labels", [])]
+    reveal = _by_height(values, 0.04, 0.6)
     for index, value in enumerate(values):
         x = left + slot * index + slot * 0.14
         bar_h = (floor - ceiling) * value / maximum
         last = index == len(values) - 1
-        when = _spread(index, len(values), 0.04, 0.6)
+        when = reveal[index]
         canvas.add(f'<rect __ID__ __STYLE__ x="{x:.1f}" y="{floor - bar_h:.1f}" width="{slot * 0.72:.1f}" '
                    f'height="{max(1.0, bar_h):.1f}" fill="{accent if last else dim}" '
                    f'style="transform-box:fill-box;transform-origin:bottom"/>',
@@ -753,7 +766,7 @@ def _page_shell(svg_body: str, elements: list[dict], width: int, height: int, du
       if (!el) continue;
       const age = t - item.in;
       if (item.until != null && t >= item.until) {{ el.style.opacity = 0; continue; }}
-      let p = Math.min(1, Math.max(0, age / FADE));
+      let p = Math.min(1, Math.max(0, age / (item.fade || FADE)));
       p = p * p * (3 - 2 * p);
       const q = Math.min(1, Math.max(0, age / RISE));
       const rise = (1 - (1 - Math.pow(1 - q, 3))) * 22;

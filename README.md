@@ -155,3 +155,9 @@ docs/               architecture, status, rules, engines, ADRs, audit
 ## Licence
 
 MIT. See [`LICENSE`](LICENSE) and [`THIRD_PARTY.md`](THIRD_PARTY.md).
+
+## Using your own voice files
+
+`r2v --project DIR narrate --provider recorded` writes each scene's text to
+`DIR/voice/<scene>.txt`. Put the audio next to it as `<scene>.wav` (or mp3, m4a,
+flac, ogg) and run the same command again.
