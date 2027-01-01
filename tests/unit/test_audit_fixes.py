@@ -9,8 +9,12 @@ from r2v.adapters.act import ActError, build_act_page, source_hash
 from r2v.core.artifacts import ArtifactStore
 from r2v.core.config import DEFAULTS
 import json
+import os
+import subprocess
+import sys
 from r2v import pipeline
 from r2v.core.project import Project
+from r2v.core.approvals import record, require_approval
 from r2v.core.config import DEFAULTS, Config
 from r2v.modules.discovery.pipeline import discover, normalise_title
 from r2v.core.freshness import require_fresh
@@ -232,6 +236,34 @@ class PromptInputTests(unittest.TestCase):
             pipeline.prepare(project, store, "verify", Config.load(root=project.root))
             whole = project.stage_dir("verify") / "input-analysis.json"
             self.assertIn("THE-END", whole.read_text())
+
+
+class ApprovalTests(unittest.TestCase):
+    def test_an_approval_is_void_once_the_content_changes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Project.init(Path(tmp) / "p", title="t")
+            store = pipeline.open_store(project)
+            claims = {"paper_id": "p", "claims": [{"id": "c1", "statement": "s", "value": 1,
+                      "provenance": "established", "source_locator": "x"}]}
+            store.write("claims", claims)
+            with self.assertRaises(StageError):
+                require_approval(project, store, "claims")
+            record(project, store, "claims", "Adel")
+            require_approval(project, store, "claims")
+            claims["claims"][0]["value"] = 2
+            store.write("claims", claims)
+            with self.assertRaises(StageError):
+                require_approval(project, store, "claims")
+
+    def test_the_command_refuses_without_a_terminal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            Project.init(Path(tmp) / "p", title="t")
+            done = subprocess.run([sys.executable, "-m", "r2v", "--project", str(Path(tmp) / "p"),
+                                   "approve", "claims", "--by", "bot"], capture_output=True,
+                                  text=True, stdin=subprocess.DEVNULL,
+                                  env={**os.environ, "PYTHONPATH": "src"})
+            self.assertNotEqual(done.returncode, 0)
+            self.assertIn("terminal", done.stdout + done.stderr)
 
 
 if __name__ == "__main__":

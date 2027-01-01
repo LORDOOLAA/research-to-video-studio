@@ -106,6 +106,16 @@ demonstration, built on the scene model the act replaces.
   will not build**: every capability the spec can express, the spelling that works, and
   the refusal that guards it.
 
+## Three approvals
+
+A person approves the claims (before the script is accepted), the script (before
+narration, scenes and rendering) and the finished video (before the publishing kit):
+
+    r2v --project my-episode approve claims --by "Your Name"
+
+Changing the content voids the approval. The command needs a terminal. It is a record,
+not a lock: anything that can write the project folder can forge one.
+
 ## What the number check does, and does not
 
 Every digit and most spelled-out numbers in narration and on-screen text are compared with

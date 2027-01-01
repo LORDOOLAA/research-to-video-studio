@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .core.resources import resource
+from .core.approvals import require_approval
 from .core.artifacts import ArtifactStore
 from .core.config import Config
 from .core.errors import StageError
@@ -202,6 +203,9 @@ def submit(project: Project, store: ArtifactStore, stage_name: str, path: str | 
         raise StageError(
             f"{stage_name!r} was refused; nothing was stored:\n  " + "\n  ".join(problems)
         )
+    # After the content checks, so a wrong script is told what is wrong with it first.
+    if stage_name == "story" and store.exists("claims"):
+        require_approval(project, store, "claims")
     for record, source in evidence:
         # Keep a copy with the project, so the record still points at something
         # after the folder it was submitted from has gone.

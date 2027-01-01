@@ -13,6 +13,8 @@ from pathlib import Path
 
 from . import __version__, pipeline
 from .adapters.registry import build_registry
+from .core import approvals
+from .core.approvals import require_approval
 from .core.freshness import digest, require_fresh
 from .core.artifacts import ArtifactStore
 from .core.config import Config
@@ -299,6 +301,7 @@ def cmd_scenes(args) -> int:
     from .modules.direction import Selector, build_scenes, check_scenes
     config, project, store = _ctx(args)
     require_fresh(store, "storyboard")
+    require_approval(project, store, "script")
     storyboard = store.read("storyboard")
     script = store.read("script")
     registry = build_registry(config)
@@ -322,6 +325,7 @@ def cmd_render(args) -> int:
     from .modules.video.composite import composite
     config, project, store = _ctx(args)
     require_fresh(store, "scenes", "narration")
+    require_approval(project, store, "script")
     scenes = store.read("scenes")
     # What this render is made from, before narration timing is folded in below.
     sources = {"scenes": digest(scenes),
@@ -425,6 +429,8 @@ def cmd_render(args) -> int:
 def cmd_narrate(args) -> int:
     from .modules.audio import build_provider, narrate
     config, project, store = _ctx(args)
+    require_fresh(store, "script")
+    require_approval(project, store, "script")
     script = store.read("script")
     provider_id = args.provider or config.get("audio.provider", "silent")
     provider = build_provider(provider_id, config)
@@ -521,10 +527,32 @@ def cmd_qa(args) -> int:
     return 0 if report["verdict"] != "fail" else 1
 
 
+def cmd_approve(args) -> int:
+    config, project, store = _ctx(args)
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        raise StageError("approval is for a person at a terminal; it cannot be piped or scripted")
+    if args.gate == "final":
+        require_fresh(store, "qa-report")
+        if store.read("qa-report")["verdict"] == "fail":
+            raise StageError("QA failed; fix that before approving the video")
+        print(f"Watch the whole video first: {store.read('timeline')['master']}")
+    else:
+        require_fresh(store, args.gate)
+        print(json.dumps(store.read(args.gate), indent=2, ensure_ascii=False))
+    answer = input(f"\nType 'approve' to approve the {args.gate} as shown: ")
+    if answer.strip() != "approve":
+        print("not approved")
+        return 1
+    entry = approvals.record(project, store, args.gate, args.by)
+    print(f"{args.gate} approved by {entry['by']}")
+    return 0
+
+
 def cmd_publish(args) -> int:
     from .modules.publish import build_kit
     config, project, store = _ctx(args)
     require_fresh(store, "qa-report")
+    require_approval(project, store, "final")
     report = store.read("qa-report")
     if report["verdict"] == "fail":
         raise StageError("QA failed; refusing to prepare a publishing kit for an episode "
@@ -652,6 +680,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--voice", default=None)
     p.set_defaults(func=cmd_narrate)
 
+    p = sub.add_parser("approve", help="a person approves the claims, the script or the video")
+    p.add_argument("gate", choices=approvals.GATES)
+    p.add_argument("--by", required=True, help="your name")
+    p.set_defaults(func=cmd_approve)
     sub.add_parser("assemble", help="assemble the master video").set_defaults(func=cmd_assemble)
     sub.add_parser("qa", help="run the quality checks").set_defaults(func=cmd_qa)
 

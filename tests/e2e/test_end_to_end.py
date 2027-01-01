@@ -16,7 +16,15 @@ from pathlib import Path
 
 from tests.support import requires_ffmpeg
 
+from r2v import pipeline
 from r2v.cli import main
+from r2v.core.approvals import record
+from r2v.core.project import Project
+
+
+def approve(root: Path, gate: str) -> None:
+    project = Project.open(root)
+    record(project, pipeline.open_store(project), gate, "test")
 
 CLAIMS = {
     "paper_id": "test:paper",
@@ -101,6 +109,10 @@ class EndToEndTests(unittest.TestCase):
                 path.write_text(json.dumps(payload))
                 self.assertEqual(main(["--project", str(root), "stage", "submit",
                                        stage, str(path)]), 0)
+                if stage == "verify":
+                    approve(root, "claims")
+                if stage == "story":
+                    approve(root, "script")
 
             project = ["--project", str(root)]
             self.assertEqual(main(project + ["scenes", "build"]), 0)
@@ -119,6 +131,9 @@ class EndToEndTests(unittest.TestCase):
             self.assertEqual(len(timeline["clips"]), 3)
             self.assertTrue(Path(timeline["master"]).exists())
 
+            # Without a person's approval of the video there is no kit.
+            self.assertNotEqual(main(project + ["publish-prep"]), 0)
+            approve(root, "final")
             self.assertEqual(main(project + ["publish-prep"]), 0)
             publish = json.loads((root / "artifacts" / "publish.json").read_text())["data"]
             self.assertTrue(publish["dry_run"])
