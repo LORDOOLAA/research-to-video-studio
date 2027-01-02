@@ -78,6 +78,9 @@
   },
   "qa": {
     "min_motion_fraction": 0.35,
+    "picture_floor": 2.5,
+    "picture_metric": "frames",
+    "picture_override": "",
     "max_offset_ms": 120,
     "background_share": 0.97,
     "background_delta": 4,

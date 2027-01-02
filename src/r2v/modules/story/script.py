@@ -111,6 +111,9 @@ def check_storyboard(storyboard: dict, script: dict, ledger: dict | None,
         for cid in scene.get("claim_ids") or []:
             if known_claims and cid not in known_claims:
                 problems.append(f"{sid}: references claim {cid!r}, which is not in the ledger")
+    from .pacing import check_pacing
+
+    problems.extend(check_pacing(storyboard, script))
     missing = script_ids - seen
     if missing:
         problems.append(f"script scenes with no storyboard entry: {sorted(missing)}")

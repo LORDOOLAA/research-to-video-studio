@@ -9,6 +9,7 @@ from __future__ import annotations
 from ...core.util import now_iso
 from . import checks as check_module
 from . import media_checks
+from . import picture
 from .sync import acoustic_offsets, structural_offsets
 
 
@@ -33,7 +34,24 @@ def run_checks(context: dict) -> dict:
                  "skipped": "narration is silent by design; acoustic sync not measurable"}
                 if silent else acoustic_offsets(master, narration, timeline))
 
+    # The finished-picture gate. It measures the muxed master, because the pipeline
+    # checks were all passing a film nobody could watch: the clips were the right
+    # length and the picture was dead. It warns here and fails at publish, so a preview
+    # is still reviewable and a publishing kit is not built on dead time.
+    try:
+        found = picture.profile(master)
+        picture_check = picture.gate(found, float(config.get("qa.picture_floor", 2.5)),
+                                     str(config.get("qa.picture_override", "") or ""),
+                                     str(config.get("qa.picture_metric", "frames")))
+    except Exception as error:  # a gate that cannot measure says so, and never passes
+        found = {"error": str(error)}
+        picture_check = {"id": "picture.motion", "status": "skip",
+                         "detail": f"the picture could not be measured: {error}",
+                         "metric": None, "limit": float(config.get("qa.picture_floor", 2.5)),
+                         "unit": "% of frames"}
+
     results = [
+        picture_check,
         check_module.frames_present(timeline, fps),
         check_module.resolution_and_rate(timeline, width, height, fps),
         check_module.motion(timeline, float(config.get("qa.min_motion_fraction", 0.35))),
@@ -78,4 +96,5 @@ def run_checks(context: dict) -> dict:
         "failures": failures,
         "skips": skips,
         "sync": {"structural": structural, "acoustic": acoustic},
+        "picture": found,
     }

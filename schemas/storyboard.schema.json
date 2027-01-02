@@ -75,11 +75,43 @@
           },
           "content": {
             "type": "object",
-            "description": "The material the scene shows: series, nodes, expressions, labels."
+            "description": "The material the scene shows: series, nodes, expressions, labels.",
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/paced_item"
+                },
+                "description": "The scene's content items in the order they appear. Items may carry beat, at_s and draw_to_s."
+              }
+            }
           },
           "narration": {
             "type": "string"
           }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "paced_item": {
+      "type": "object",
+      "description": "A content item that says which narration sentence it belongs to and when it happens. All three keys are optional, so an unpaced storyboard is unchanged.",
+      "properties": {
+        "beat": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "One-based index into the scene's narration sentences."
+        },
+        "at_s": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Absolute seconds into the scene."
+        },
+        "draw_to_s": {
+          "type": "number",
+          "minimum": 0,
+          "description": "For a drawn object, the second the drawing completes; the span counts as a visual event for its whole length."
         }
       }
     }

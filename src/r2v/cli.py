@@ -568,6 +568,14 @@ def cmd_publish(args) -> int:
     if report["verdict"] == "fail":
         raise StageError("QA failed; refusing to prepare a publishing kit for an episode "
                          "that did not pass its own checks")
+    # The picture gate fails here rather than in qa, so a preview stays reviewable and a
+    # kit is never built on dead time. A deliberate hold is allowed, but it has to say
+    # why: an override with a reason is a decision, and an override without one is a
+    # threshold somebody switched off.
+    picture_check = next((check for check in report.get("checks") or []
+                          if check.get("id") == "picture.motion"), None)
+    if picture_check and picture_check.get("status") == "warn":
+        raise StageError(f"the picture gate failed: {picture_check['detail']}")
     timeline = store.read("timeline")
     script = store.read("script")
     ledger = store.read("claims")

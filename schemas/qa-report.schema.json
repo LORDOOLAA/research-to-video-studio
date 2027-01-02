@@ -75,6 +75,14 @@
             "items": {
               "type": "object"
             }
+          },
+          "metric_name": {
+            "type": "string",
+            "description": "Which of the reported picture numbers the limit applies to: frames or area."
+          },
+          "override": {
+            "type": "string",
+            "description": "The one-line reason recorded when a gate was overridden."
           }
         }
       }
@@ -128,6 +136,63 @@
               }
             }
           }
+        }
+      }
+    },
+    "picture": {
+      "type": "object",
+      "description": "What the finished picture measures: the gate's number, and the diagnostics a reviewer reads beside it. Absent or holding an error when the picture could not be measured.",
+      "properties": {
+        "master": {
+          "type": "string"
+        },
+        "duration_s": {
+          "type": "number"
+        },
+        "fps": {
+          "type": "number"
+        },
+        "frame_pairs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "frames_changing_pct": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "mean_changed_pct": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "longest_still_s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "still_runs_over_2s": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "one_frame_spikes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "blank_total_s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "blank_runs": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "measure": {
+          "type": "object"
+        },
+        "error": {
+          "type": "string"
         }
       }
     }
