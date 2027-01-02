@@ -88,15 +88,32 @@
           },
           "narration": {
             "type": "string"
+          },
+          "sentences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/sentence"
+            }
+          },
+          "pacing": {
+            "$ref": "#/$defs/pacing"
           }
         }
       }
+    },
+    "schema": {
+      "type": "string",
+      "description": "The pacing schema this storyboard was written against, e.g. r2v-storyboard/pacing-1."
+    },
+    "pacing_schema_note": {
+      "type": "string",
+      "description": "How pacing works, in the words of whoever wrote the storyboard."
     }
   },
   "$defs": {
     "paced_item": {
       "type": "object",
-      "description": "A content item that says which narration sentence it belongs to and when it happens. All three keys are optional, so an unpaced storyboard is unchanged.",
+      "description": "A visual event: which narration sentence it belongs to, when it happens, and, for a drawn object, when the drawing completes. Every key is optional here, so an unpaced storyboard is unchanged and an old renderer ignores them.",
       "properties": {
         "beat": {
           "type": "integer",
@@ -108,10 +125,79 @@
           "minimum": 0,
           "description": "Absolute seconds into the scene."
         },
+        "end_s": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "For a drawn object, the second the drawing completes; null for an event that lands in an instant. A draw span counts as a visual event for its whole length."
+        },
         "draw_to_s": {
           "type": "number",
           "minimum": 0,
-          "description": "For a drawn object, the second the drawing completes; the span counts as a visual event for its whole length."
+          "description": "The same as end_s, under the name the first brief used."
+        },
+        "target": {
+          "type": "string",
+          "description": "What the event happens to. It may name a content item, or a direction for the renderer that is not an object."
+        },
+        "why": {
+          "type": "string",
+          "description": "The reason this event is here. Required for a pacing event, because an event without a reason cannot be reviewed."
+        }
+      }
+    },
+    "sentence": {
+      "type": "object",
+      "required": [
+        "beat",
+        "text"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "beat": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "start_s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "end_s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "pacing": {
+      "type": "object",
+      "required": [
+        "events"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "rule": {
+          "type": "string",
+          "description": "The pacing rule this scene was written to, in words."
+        },
+        "events": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/paced_item"
+          }
+        },
+        "measured_gaps_over_6s": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "Narration stretches over the rule's limit that the writer measured and accepted."
         }
       }
     }

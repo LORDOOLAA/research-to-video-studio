@@ -79,6 +79,7 @@
   "qa": {
     "min_motion_fraction": 0.35,
     "picture_floor": 2.5,
+    "picture_floor_note": "PROVISIONAL. Derived from one failing film (ours at 1.18% of frames changing) and one passing film (the best comparison at 3.75%), a factor of 1.5 on each side. Re-derive from three of our own masters before treating a pass as meaningful; a gate nobody trusts gets overridden into uselessness.",
     "picture_metric": "frames",
     "picture_override": "",
     "max_offset_ms": 120,

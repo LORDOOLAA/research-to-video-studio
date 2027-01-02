@@ -9,8 +9,9 @@ The measure is the share of frames in which at least one percent of the picture 
 from the frame before. On the evidence from last night's comparison ours was 1.18 and the
 best of six public alternatives was 3.75, and that single number separated them where
 every other measure agreed weakly or inverted. The floor is a config value and it is
-provisional: it was calibrated against one comparison and needs re-deriving from three of
-our own good masters before anyone trusts it.
+provisional: it was derived from one failing film (ours, 1.18) and one passing film (the
+best comparison, 3.75), which is a factor of 1.5 on each side and far too thin to treat a
+pass as meaningful. It must be re-derived from three of our own masters before anyone does.
 
 Two numbers are reported because the evidence supports both readings of the measure and
 only one of them is the gate:
@@ -27,6 +28,14 @@ a threshold. Its still-share definition is the wrong measure for this gate and i
 dependency is not one this project has, so the same arithmetic is done inside ffmpeg:
 ``tblend`` differences the frame pair, ``lut`` thresholds it to black and white, and
 ``signalstats`` reports the mean, which is the share of changed pixels times 255.
+
+What the number does not catch, and it is worth knowing before anyone trusts a pass: a
+film could clear the floor by moving a tiny object in every frame while the composition
+stays dead. The floor asks whether something changed, not whether anything was worth
+watching. That is why the mean changed area is reported beside it and why the longest
+still run and the one-frame count stay as diagnostics for a reviewer. It is not a second
+gate, deliberately: a threshold nobody has calibrated, multiplied, is a gate that gets
+overridden into uselessness.
 
 Diagnostics are reported and never gate. A long hold after a result is legitimate, an
 element that appears for one frame is sometimes a flash the scene wanted, and a blank
