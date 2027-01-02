@@ -176,9 +176,16 @@ def gate(found: dict, ceiling_s: float = 10.0, floor_pct: float = 2.5,
     """
     longest = found.get("longest_still_s")
     if longest is None:
-        return {"id": "picture.motion", "status": "skip",
-                "detail": "the picture could not be measured", "metric": None,
-                "limit": ceiling_s, "unit": "s still"}
+        # A gate that cannot run is a failure, not a skip. Recording it as a skip made the
+        # verdict "pass_with_skips" and let publishing proceed with the picture unmeasured,
+        # which is the exact shape of defect this gate exists to stop: a check that reads
+        # as coverage and is not. A render with no frames at all lands here too, and a film
+        # with no frames is not a film.
+        reason = found.get("error") or "the picture could not be measured"
+        return {"id": "picture.motion", "status": "fail",
+                "detail": f"the picture gate could not run: {reason}. This is not a finding "
+                          f"that the picture is fine; it is the gate not having looked.",
+                "metric": None, "limit": ceiling_s, "unit": "s still"}
     share = found.get("frames_changing_pct")
     runs = found.get("worst_still_runs") or []
     listed = "; ".join(f"{run['start_s']}s to {run['end_s']}s ({run['for_s']}s)" for run in runs)

@@ -86,8 +86,14 @@ class TheGateMeasuresThePictureTests(unittest.TestCase):
         self.assertIn("overridden: the hold after the result is deliberate", check["detail"])
         self.assertAlmostEqual(check["metric"], 14.0, places=1)
 
-    def test_a_measurement_that_could_not_run_is_a_skip_not_a_pass(self):
-        self.assertEqual(picture.gate({"error": "no ffmpeg"}, 10.0, 2.5)["status"], "skip")
+    def test_a_measurement_that_could_not_run_is_a_fail_and_says_so(self):
+        check = picture.gate({"error": "no ffmpeg"}, 10.0, 2.5)
+        self.assertEqual(check["status"], "fail")
+        self.assertIn("could not run", check["detail"])
+        self.assertIn("not a finding that the picture is fine", check["detail"])
+
+    def test_a_render_with_no_frames_fails_too(self):
+        self.assertEqual(picture.gate({"frame_pairs": 0}, 10.0, 2.5)["status"], "fail")
 
     def test_the_diagnostics_are_reported(self):
         found = picture.profile(self.still)

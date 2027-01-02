@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from tests.support import requires_ffmpeg
@@ -81,45 +82,50 @@ STORYBOARD = {
 }
 
 
+def prepare(root: Path) -> None:
+    """Everything up to and including assembly: the project every QA test starts from."""
+    assert main(["init", str(root), "--title", "e2e"]) == 0
+    channel_file = root / "channels" / "example" / "channel.json"
+    channel_file.parent.mkdir(parents=True)
+    channel_file.write_text(json.dumps({
+        "channel": "example",
+        "engines": {"allow": ["mock"]},
+        "video": {"width": 320, "height": 180, "fps": 10},
+        "audio": {"provider": "tone", "words_per_second": 6.0},
+        "story": {"target_minutes": 0.1, "runtime_tolerance_minutes": 1.0},
+        "direction": {"min_scene_s": 0.5},
+        "publish": {"min_chapters": 2, "min_chapter_s": 1},
+        # The mock engine draws a placeholder bar, so the composition gate
+        # would be measuring the placeholder rather than the pipeline.
+        "qa": {"composition": False},
+    }))
+
+    (root / "count.py").write_text("print(42)\n")
+    (root / "count.out").write_text("42\n")
+    for stage, payload in (("research", ANALYSIS), ("verify", CLAIMS),
+                           ("story", SCRIPT), ("storyboard", STORYBOARD)):
+        path = root / f"{stage}.json"
+        path.write_text(json.dumps(payload))
+        assert main(["--project", str(root), "stage", "submit", stage, str(path)]) == 0
+        if stage == "verify":
+            approve(root, "claims")
+        if stage == "story":
+            approve(root, "script")
+
+    project = ["--project", str(root)]
+    assert main(project + ["scenes", "build"]) == 0
+    assert main(project + ["narrate"]) == 0
+    assert main(project + ["render"]) == 0
+    assert main(project + ["assemble"]) == 0
+
+
 @requires_ffmpeg
 class EndToEndTests(unittest.TestCase):
     def test_full_pipeline_produces_a_checked_master(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            self.assertEqual(main(["init", str(root), "--title", "e2e"]), 0)
-            channel_file = root / "channels" / "example" / "channel.json"
-            channel_file.parent.mkdir(parents=True)
-            channel_file.write_text(json.dumps({
-                "channel": "example",
-                "engines": {"allow": ["mock"]},
-                "video": {"width": 320, "height": 180, "fps": 10},
-                "audio": {"provider": "tone", "words_per_second": 6.0},
-                "story": {"target_minutes": 0.1, "runtime_tolerance_minutes": 1.0},
-                "direction": {"min_scene_s": 0.5},
-                "publish": {"min_chapters": 2, "min_chapter_s": 1},
-                # The mock engine draws a placeholder bar, so the composition gate
-                # would be measuring the placeholder rather than the pipeline.
-                "qa": {"composition": False},
-            }))
-
-            (root / "count.py").write_text("print(42)\n")
-            (root / "count.out").write_text("42\n")
-            for stage, payload in (("research", ANALYSIS), ("verify", CLAIMS),
-                                   ("story", SCRIPT), ("storyboard", STORYBOARD)):
-                path = root / f"{stage}.json"
-                path.write_text(json.dumps(payload))
-                self.assertEqual(main(["--project", str(root), "stage", "submit",
-                                       stage, str(path)]), 0)
-                if stage == "verify":
-                    approve(root, "claims")
-                if stage == "story":
-                    approve(root, "script")
-
+            prepare(root)
             project = ["--project", str(root)]
-            self.assertEqual(main(project + ["scenes", "build"]), 0)
-            self.assertEqual(main(project + ["narrate"]), 0)
-            self.assertEqual(main(project + ["render"]), 0)
-            self.assertEqual(main(project + ["assemble"]), 0)
             self.assertEqual(main(project + ["qa"]), 0)
 
             report = json.loads((root / "artifacts" / "qa-report.json").read_text())["data"]
@@ -139,6 +145,35 @@ class EndToEndTests(unittest.TestCase):
             publish = json.loads((root / "artifacts" / "publish.json").read_text())["data"]
             self.assertTrue(publish["dry_run"])
             self.assertTrue((root / "media" / "publish" / "master.mp4").exists())
+
+
+@requires_ffmpeg
+class AnUnmeasurablePictureTests(unittest.TestCase):
+    """A gate that cannot look must fail the run, not skip and let publishing proceed."""
+
+    def test_a_measurement_that_raises_fails_the_verdict_and_blocks_publish(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            prepare(root)
+            project = ["--project", str(root)]
+            with mock.patch("r2v.modules.qa.picture.profile",
+                            side_effect=RuntimeError("ffmpeg died")):
+                self.assertNotEqual(main(project + ["qa"]), 0)
+
+            report = json.loads((root / "artifacts" / "qa-report.json").read_text())["data"]
+            self.assertEqual(report["verdict"], "fail")
+            picture = next(check for check in report["checks"]
+                           if check["id"] == "picture.motion")
+            self.assertEqual(picture["status"], "fail")
+            self.assertIn("could not run", picture["detail"])
+            self.assertIn("ffmpeg died", picture["detail"])
+            self.assertNotIn("picture.motion", " ".join(report["skips"]))
+
+            # And the failure travels: no approval, no kit.
+            self.assertNotEqual(main(project + ["approve", "final", "--by", "test"]), 0)
+            self.assertNotEqual(main(project + ["publish-prep"]), 0)
+            self.assertFalse((root / "media" / "publish" / "master.mp4").exists(),
+                             "a kit was built for a film whose picture was never measured")
 
 
 if __name__ == "__main__":

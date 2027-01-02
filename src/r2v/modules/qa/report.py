@@ -13,6 +13,27 @@ from . import picture
 from .sync import acoustic_offsets, structural_offsets
 
 
+def picture_measured(master, config) -> tuple[dict, dict]:
+    """The picture gate's numbers and its check. A gate that cannot run fails.
+
+    It used to record a skip when the measurement threw, which made the verdict
+    "pass_with_skips" and let publishing proceed with the picture unmeasured. A check that
+    reads as coverage and is not is the defect this gate was built to stop, so an
+    unmeasurable picture fails the run and says it could not look.
+    """
+    try:
+        found = picture.profile(master)
+        check = picture.gate(found, float(config.get("qa.still_ceiling", 10.0)),
+                             float(config.get("qa.picture_floor", 2.5)),
+                             str(config.get("qa.picture_override", "") or ""))
+    except Exception as error:
+        found = {"error": str(error)}
+        check = picture.gate(found, float(config.get("qa.still_ceiling", 10.0)),
+                             float(config.get("qa.picture_floor", 2.5)),
+                             str(config.get("qa.picture_override", "") or ""))
+    return found, check
+
+
 def run_checks(context: dict) -> dict:
     config = context["config"]
     timeline = context["timeline"]
@@ -38,18 +59,7 @@ def run_checks(context: dict) -> dict:
     # checks were all passing a film nobody could watch: the clips were the right
     # length and the picture was dead. It warns here and fails at publish, so a preview
     # is still reviewable and a publishing kit is not built on dead time.
-    try:
-        found = picture.profile(master)
-        picture_check = picture.gate(found,
-                                     float(config.get("qa.still_ceiling", 10.0)),
-                                     float(config.get("qa.picture_floor", 2.5)),
-                                     str(config.get("qa.picture_override", "") or ""))
-    except Exception as error:  # a gate that cannot measure says so, and never passes
-        found = {"error": str(error)}
-        picture_check = {"id": "picture.motion", "status": "skip",
-                         "detail": f"the picture could not be measured: {error}",
-                         "metric": None, "limit": float(config.get("qa.still_ceiling", 10.0)),
-                         "unit": "s still"}
+    found, picture_check = picture_measured(master, config)
 
     results = [
         picture_check,
