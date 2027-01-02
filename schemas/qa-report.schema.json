@@ -83,6 +83,24 @@
           "override": {
             "type": "string",
             "description": "The one-line reason recorded when a gate was overridden."
+          },
+          "companion": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "The companion number reported beside the gate: the share of frames that change."
+          },
+          "companion_limit": {
+            "type": "number",
+            "description": "The floor the companion number is measured against."
+          },
+          "worst_still_runs": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "The longest stretches with nothing moving, with start and end times."
           }
         }
       }
@@ -193,6 +211,13 @@
         },
         "error": {
           "type": "string"
+        },
+        "worst_still_runs": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "The three longest still runs, with start_s, end_s and for_s."
         }
       }
     }

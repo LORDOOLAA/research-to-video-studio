@@ -40,15 +40,16 @@ def run_checks(context: dict) -> dict:
     # is still reviewable and a publishing kit is not built on dead time.
     try:
         found = picture.profile(master)
-        picture_check = picture.gate(found, float(config.get("qa.picture_floor", 2.5)),
-                                     str(config.get("qa.picture_override", "") or ""),
-                                     str(config.get("qa.picture_metric", "frames")))
+        picture_check = picture.gate(found,
+                                     float(config.get("qa.still_ceiling", 10.0)),
+                                     float(config.get("qa.picture_floor", 2.5)),
+                                     str(config.get("qa.picture_override", "") or ""))
     except Exception as error:  # a gate that cannot measure says so, and never passes
         found = {"error": str(error)}
         picture_check = {"id": "picture.motion", "status": "skip",
                          "detail": f"the picture could not be measured: {error}",
-                         "metric": None, "limit": float(config.get("qa.picture_floor", 2.5)),
-                         "unit": "% of frames"}
+                         "metric": None, "limit": float(config.get("qa.still_ceiling", 10.0)),
+                         "unit": "s still"}
 
     results = [
         picture_check,

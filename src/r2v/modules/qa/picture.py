@@ -5,22 +5,33 @@ the frames are the right size, the scenes are on the timeline, the audio is in s
 the counter equals what is on screen - and a render that passed all of them was
 unwatchable, because nothing asked whether the picture ever moved.
 
-The measure is the share of frames in which at least one percent of the picture changes
-from the frame before. On the evidence from last night's comparison ours was 1.18 and the
-best of six public alternatives was 3.75, and that single number separated them where
-every other measure agreed weakly or inverted. The floor is a config value and it is
-provisional: it was derived from one failing film (ours, 1.18) and one passing film (the
-best comparison, 3.75), which is a factor of 1.5 on each side and far too thin to treat a
-pass as meaningful. It must be re-derived from three of our own masters before anyone does.
+The gate is the longest stretch with nothing moving, and the ceiling is ten seconds. The
+share of frames that change is the companion floor at 2.5 percent. Both are measured on
+every render and both are provisional.
 
-Two numbers are reported because the evidence supports both readings of the measure and
-only one of them is the gate:
+Why the still run carries the gate: the share is an average over every frame pair, and an
+average is the wrong instrument for a hole. A film that is brisk for four minutes and dead
+for twenty seconds is not four minutes and twenty seconds of film - it is a film with a
+hole in it, and the man watching it stopped at the hole. Measured on one implementation
+with one set of settings, the rejected master's longest still run was 21.93 s against the
+comparison film's 8.30 s, while its share was 2.34 against 4.39: the still run separated
+them by 2.6x where the share managed 1.9x, and only the still run names the stretch to fix.
 
-- ``frames_changing_pct``: the share of frame pairs in which at least one percent of the
-  picture changed. This is the gate, as it was specified.
-- ``mean_changed_pct``: the mean share of the picture that changes per frame pair. This is
-  the number that reads like "how much of the picture moves", and it is the one to watch
-  when the floor is re-derived.
+The ceiling of 10 s is as provisional as the floor. It was derived from two films: one at
+21.93 s that was rejected, one at 8.30 s that was not. The comparison's own 8.3 s is a hold
+its director chose, so a ceiling of 8 would fail a film that was liked, and 10 is a guess
+between them. Both numbers must be re-derived from three of our own masters before a pass
+means anything.
+
+Three numbers are reported:
+
+- ``longest_still_s``: the longest run with nothing changing. This is the gate.
+- ``worst_still_runs``: the three longest, with their start and end times, because a writer
+  fixing a scene needs the list and the list costs nothing once the run is measured.
+- ``frames_changing_pct`` and ``mean_changed_pct``: the share of frame pairs in which at
+  least one percent of the picture changed, and the mean share of the picture that changes.
+  The first is the companion floor; the second is the number that reads like "how much of
+  the picture moves" and is the one to watch when the numbers are re-derived.
 
 The frame-pair loop is taken from paper2video's ``verify.py`` (MIT, Lunamos): decode to a
 small grey grid, compare each frame with the one before, and count what moved by more than
@@ -127,6 +138,7 @@ def profile(master: str | Path, width: int = 480, height: int = 270) -> dict:
         raise RuntimeError(f"{path}: no frame pairs to measure")
     changing = [share >= CHANGE_SHARE for share in shares]
     still = _runs([not flag for flag in changing])
+    worst = sorted(still, key=lambda run: run[1], reverse=True)[:3]
     spikes = sum(1 for index in range(1, len(shares) - 1)
                  if shares[index] >= 5 * CHANGE_SHARE
                  and shares[index - 1] < CHANGE_SHARE and shares[index + 1] < CHANGE_SHARE)
@@ -141,6 +153,10 @@ def profile(master: str | Path, width: int = 480, height: int = 270) -> dict:
         "mean_changed_pct": round(100.0 * sum(shares) / len(shares), 2),
         "longest_still_s": round(max((length for _, length in still), default=0) / fps, 2),
         "still_runs_over_2s": sum(1 for _, length in still if length / fps > 2.0),
+        "worst_still_runs": [{"start_s": round(start / fps, 2),
+                              "end_s": round((start + length) / fps, 2),
+                              "for_s": round(length / fps, 2)}
+                             for start, length in worst],
         "one_frame_spikes": spikes,
         "blank_total_s": round(sum(length for _, length in blank) / fps, 2),
         "blank_runs": [{"at_s": round(start / fps, 2), "for_s": round(length / fps, 2)}
@@ -150,41 +166,46 @@ def profile(master: str | Path, width: int = 480, height: int = 270) -> dict:
     }
 
 
-def gate(found: dict, floor_pct: float = 2.5, override: str = "",
-         metric: str = "frames") -> dict:
+def gate(found: dict, ceiling_s: float = 10.0, floor_pct: float = 2.5,
+         override: str = "") -> dict:
     """Pass, warn or fail, and say why. A gate that cannot run is a skip, never a pass.
 
-    ``metric`` picks which of the two reported numbers the floor applies to: "frames" is
-    the share of frame pairs in which at least one percent of the picture changed, which is
-    the measure as it was specified; "area" is the mean share of the picture that changes
-    per frame pair. Both are measured on every render, so switching is a config value and
-    not a rebuild. The floor is provisional either way.
+    The gate is the longest still run against its ceiling; the share of changing frames is
+    reported beside it and never decides on its own, because a film can clear a share floor
+    while holding a twenty-second hole.
     """
-    key = "mean_changed_pct" if metric == "area" else "frames_changing_pct"
-    measured = found.get(key)
-    if measured is None:
+    longest = found.get("longest_still_s")
+    if longest is None:
         return {"id": "picture.motion", "status": "skip",
                 "detail": "the picture could not be measured", "metric": None,
-                "limit": floor_pct, "unit": "% of frames", "metric_name": metric}
+                "limit": ceiling_s, "unit": "s still"}
+    share = found.get("frames_changing_pct")
+    runs = found.get("worst_still_runs") or []
+    listed = "; ".join(f"{run['start_s']}s to {run['end_s']}s ({run['for_s']}s)" for run in runs)
+    companion = ("the share of changing frames is "
+                 f"{share}% against a {floor_pct}% floor"
+                 if share is not None else "the share of changing frames was not measured")
     if override.strip():
         return {"id": "picture.motion", "status": "pass",
-                "detail": f"{measured}% of frames change; below the {floor_pct}% floor and "
-                          f"overridden: {override.strip()}",
-                "metric": measured, "limit": floor_pct, "unit": "% of frames",
-                "metric_name": metric, "override": override.strip()}
-    if measured >= floor_pct:
+                "detail": f"longest still run {longest}s against a {ceiling_s}s ceiling; "
+                          f"overridden: {override.strip()}. {companion}.",
+                "metric": longest, "limit": ceiling_s, "unit": "s still",
+                "override": override.strip(), "companion": share,
+                "companion_limit": floor_pct, "worst_still_runs": runs}
+    if longest <= ceiling_s:
         return {"id": "picture.motion", "status": "pass",
-                "detail": f"{measured}% of frames change at least one percent of the picture "
-                          f"(floor {floor_pct}%)",
-                "metric": measured, "limit": floor_pct, "unit": "% of frames",
-                "metric_name": metric}
+                "detail": f"longest still run {longest}s against a {ceiling_s}s ceiling "
+                          f"(worst: {listed or 'none'}); {companion}",
+                "metric": longest, "limit": ceiling_s, "unit": "s still",
+                "companion": share, "companion_limit": floor_pct,
+                "worst_still_runs": runs}
     return {"id": "picture.motion", "status": "warn",
-            "detail": f"{measured}% of frames change at least one percent of the picture, "
-                      f"below the {floor_pct}% floor: the film has dead time in it. "
-                      f"Longest still run {found.get('longest_still_s')}s. This fails at "
-                      f"publish unless a reason is recorded in qa.picture_override.",
-            "metric": measured, "limit": floor_pct, "unit": "% of frames",
-            "metric_name": metric}
+            "detail": f"the longest still run is {longest}s against a {ceiling_s}s ceiling: "
+                      f"the film holds a hole. Worst runs: {listed or 'none'}. {companion}. "
+                      f"This fails at publish unless a reason is recorded in "
+                      f"qa.picture_override.",
+            "metric": longest, "limit": ceiling_s, "unit": "s still",
+            "companion": share, "companion_limit": floor_pct, "worst_still_runs": runs}
 
 
 def as_json(found: dict) -> str:

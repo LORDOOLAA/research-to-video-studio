@@ -78,9 +78,10 @@
   },
   "qa": {
     "min_motion_fraction": 0.35,
+    "still_ceiling": 10.0,
+    "still_ceiling_note": "PROVISIONAL, and this is the gate: the longest stretch with nothing moving. Derived from two films - one rejected at 21.93 s and one accepted at 8.30 s. A ceiling of 8 would fail the film that was liked, so 10 is a guess between them. Re-derive from three of our own masters before treating a pass as meaningful.",
     "picture_floor": 2.5,
-    "picture_floor_note": "PROVISIONAL. Derived from one failing film (ours at 1.18% of frames changing) and one passing film (the best comparison at 3.75%), a factor of 1.5 on each side. Re-derive from three of our own masters before treating a pass as meaningful; a gate nobody trusts gets overridden into uselessness.",
-    "picture_metric": "frames",
+    "picture_floor_note": "PROVISIONAL, and this is the companion: the share of frame pairs in which at least one percent of the picture changed. Measured 2.34 on the rejected master and 4.39 on the comparison film, so it separates them by 1.9x where the still run manages 2.6x. Reported on every render and never decides the gate on its own.",
     "picture_override": "",
     "max_offset_ms": 120,
     "background_share": 0.97,

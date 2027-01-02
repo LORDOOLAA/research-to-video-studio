@@ -29,46 +29,65 @@ class TheGateMeasuresThePictureTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.dir = Path(tempfile.mkdtemp())
-        cls.still = _clip(cls.dir, "still.mp4", "color=c=black:s=320x180:d=4:r=30")
+        cls.still = _clip(cls.dir, "still.mp4", "color=c=black:s=320x180:d=14:r=30")
         cls.moving = _clip(cls.dir, "moving.mp4", "testsrc2=s=320x180:d=4:r=30")
 
     def test_a_still_clip_has_no_changing_frames(self):
         found = picture.profile(self.still)
         self.assertEqual(found["frames_changing_pct"], 0.0)
-        self.assertEqual(found["blank_total_s"], 4.0)
+        self.assertEqual(found["blank_total_s"], 14.0)
 
     def test_a_moving_clip_changes_in_every_frame(self):
         found = picture.profile(self.moving)
         self.assertEqual(found["frames_changing_pct"], 100.0)
         self.assertGreater(found["mean_changed_pct"], 1.0)
 
-    def test_the_floor_fails_the_still_clip_and_passes_the_moving_one(self):
-        self.assertEqual(picture.gate(picture.profile(self.still), 2.5)["status"], "warn")
-        self.assertEqual(picture.gate(picture.profile(self.moving), 2.5)["status"], "pass")
+    def test_the_gate_fails_the_still_clip_and_passes_the_moving_one(self):
+        self.assertEqual(picture.gate(picture.profile(self.still), 10.0, 2.5)["status"], "warn")
+        self.assertEqual(picture.gate(picture.profile(self.moving), 10.0, 2.5)["status"], "pass")
+
+    def test_the_three_worst_still_runs_are_listed_with_their_times(self):
+        found = picture.profile(self.still)
+        runs = found["worst_still_runs"]
+        self.assertTrue(runs)
+        self.assertEqual(runs[0]["start_s"], 0.0)
+        self.assertAlmostEqual(runs[0]["end_s"], 14.0, places=1)
+        self.assertAlmostEqual(runs[0]["for_s"], 14.0, places=1)
+
+    def test_a_hole_fails_even_when_the_share_clears_its_floor(self):
+        # a film that moves a great deal and still holds one long hole: the gate is the
+        # hole, and the share is only the companion
+        found = {"longest_still_s": 15.0, "frames_changing_pct": 9.0, "mean_changed_pct": 1.2,
+                 "worst_still_runs": [{"start_s": 30.0, "end_s": 45.0, "for_s": 15.0}]}
+        check = picture.gate(found, 10.0, 2.5)
+        self.assertEqual(check["status"], "warn")
+        self.assertIn("30.0s to 45.0s", check["detail"])
+        self.assertIn("9.0% against a 2.5% floor", check["detail"])
+
+    def test_a_low_share_does_not_fail_a_film_without_a_hole(self):
+        found = {"longest_still_s": 4.0, "frames_changing_pct": 1.0, "mean_changed_pct": 0.1,
+                 "worst_still_runs": []}
+        check = picture.gate(found, 10.0, 2.5)
+        self.assertEqual(check["status"], "pass")
+        self.assertIn("1.0% against a 2.5% floor", check["detail"])
 
     def test_the_warning_says_what_it_measured_and_what_to_do(self):
-        check = picture.gate(picture.profile(self.still), 2.5)
-        self.assertIn("dead time", check["detail"])
+        check = picture.gate(picture.profile(self.still), 10.0, 2.5)
+        self.assertIn("holds a hole", check["detail"])
         self.assertIn("qa.picture_override", check["detail"])
-        self.assertEqual(check["metric"], 0.0)
-        self.assertEqual(check["limit"], 2.5)
+        self.assertAlmostEqual(check["metric"], 14.0, places=1)
+        self.assertEqual(check["limit"], 10.0)
+        self.assertEqual(check["unit"], "s still")
 
     def test_an_override_with_a_reason_passes_and_keeps_the_number(self):
-        check = picture.gate(picture.profile(self.still), 2.5,
+        check = picture.gate(picture.profile(self.still), 10.0, 2.5,
                              "the hold after the result is deliberate")
         self.assertEqual(check["status"], "pass")
         self.assertIn("overridden: the hold after the result is deliberate", check["detail"])
-        self.assertEqual(check["metric"], 0.0)
+        self.assertAlmostEqual(check["metric"], 14.0, places=1)
 
     def test_a_measurement_that_could_not_run_is_a_skip_not_a_pass(self):
-        self.assertEqual(picture.gate({"error": "no ffmpeg"}, 2.5)["status"], "skip")
-
-    def test_either_reported_number_can_carry_the_floor(self):
-        found = {"frames_changing_pct": 1.18, "mean_changed_pct": 3.9, "longest_still_s": 4.0}
-        self.assertEqual(picture.gate(found, 2.5)["status"], "warn")
-        self.assertEqual(picture.gate(found, 2.5)["metric"], 1.18)
-        self.assertEqual(picture.gate(found, 2.5, metric="area")["status"], "pass")
-        self.assertEqual(picture.gate(found, 2.5, metric="area")["metric"], 3.9)
+        self.assertEqual(picture.gate({"error": "no ffmpeg"}, 10.0, 2.5)["status"], "skip")
 
     def test_the_diagnostics_are_reported(self):
         found = picture.profile(self.still)
